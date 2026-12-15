@@ -16,8 +16,8 @@ Entorno reproducible de compilación, portabilidad y correcciones de hardware pa
 
 ## Build Final Verificada
 
-- **Archivo flasheable (TWRP):** `releases/lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip` (536 MB)
-- **SHA-256:** `3873e50defe12a4d10a11143d316532243409d1ecc3bc79290780a1eb5144be3`
+- **Archivo flasheable (TWRP):** `releases/lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip` (549 MB)
+- **SHA-256:** `bc7cd0fd8d7ebfd2cb9be361faa9c01dcb6f0896d9d58fe3fb54527fb844aef1`
 - **Estado SELinux:** `Enforcing` nativo al arranque (verificado en dispositivo real y en LineageOS Trust)
 
 ## Estructura del Proyecto
@@ -54,7 +54,10 @@ lineage-18.1/
 7. **Botón capacitivo de multitarea (Recents)**: mapa de teclas `/vendor/usr/keylayout/sec_touchscreen.kl` (`key 254 APP_SWITCH VIRTUAL`, `key 158 BACK VIRTUAL`).
 8. **Audio 3.5 mm y eliminación de estática**: corrección de `accdet`/`mt_soc_codec_63xx` y enrutamiento limpio en `audio_policy.conf` / `audio_policy_configuration.xml`.
 9. **Wi-Fi MAC real sin `NVRAM WARNING: Err = 0x10`, Bluetooth (`system/bt`), RIL y GPS**: lectura de MAC válida, correcciones HCI/controller BT y shims GPS/RIL.
-10. **Optimización para 1.5 GB RAM + 8 GB eMMC**: perfil Android 11 Go (`go_defaults.mk`) + 768 MiB ZRAM LZ4.
+10. **Optimización de rendimiento y respuesta para 1.5 GB RAM + 8 GB eMMC**:
+   - Perfil Android 11 Go (`go_defaults.mk`), **768 MiB ZRAM LZ4** con `page-cluster=0` y `swappiness=100`, LMKD ajustado (`kill_heaviest_task=true`).
+   - **PowerHAL (`power.mt6735`) con Touch Boost & App-Launch Boost reales** (`POWER_HINT_INTERACTION` y `POWER_HINT_LAUNCH`), HPS hotplug responsivo (`input_boost_enabled=1`, `rush_boost_enabled=1`) y reset limpio al apagar pantalla para no afectar Deep Sleep.
+   - Planificador flash **`row`** (`read_ahead_kb=256`, `nr_requests=64`, `iostats=0`), **Dexpreopt AOT (`speed`)** en apps clave del sistema (`TrebuchetQuickStep`, `Settings`, `SystemUI`, `Snap`, `Dialer`, `Messaging`, `Contacts`, `DeskClock`, `LatinIME`) y kernel sin sobrecarga de depuración (`DEBUG_PREEMPT`/`SCHED_DEBUG`/`ZSMALLOC_STAT`/`DEBUG_INFO` desactivados).
 
 ## Guía Rápida de Compilación
 
