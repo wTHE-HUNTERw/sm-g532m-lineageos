@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bf0509d..578223c 100644
+index bf0509d..5667161 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -18,9 +18,10 @@ BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
@@ -35,8 +35,9 @@ index bf0509d..578223c 100644
  TARGET_KERNEL_SOURCE	:= kernel/samsung/grandppltedx
  TARGET_KERNEL_CONFIG	:= mt6737t-grandpplte_defconfig
  
- BOARD_KERNEL_CMDLINE	:= bootopt=64S3,32N2,32N2 androidboot.selinux=permissive
+-BOARD_KERNEL_CMDLINE	:= bootopt=64S3,32N2,32N2 androidboot.selinux=permissive
 -BOARD_KERNEL_CMDLINE	:= androidboot.fstab_name=fstab.mt6735
++BOARD_KERNEL_CMDLINE	:= bootopt=64S3,32N2,32N2
 +BOARD_KERNEL_CMDLINE	+= androidboot.fstab_suffix=mt6735
  BOARD_KERNEL_BASE	:= 0x3fffc000
  BOARD_KERNEL_PAGESIZE	:= 2048
@@ -2484,18 +2485,265 @@ index ad17e58..589b125 100644
  
  # Change ION driver permission
  /dev/ion                  0666   system     graphics
+diff --git a/sepolicy/file.te b/sepolicy/file.te
+index 681d459..f892527 100644
+--- a/sepolicy/file.te
++++ b/sepolicy/file.te
+@@ -221,3 +221,7 @@ type md_monitor_data_file, file_type, data_file_type;
+ #subtitle framework notify pixel data to Gallery apk  via /mnt/subt/xx.tmp file
+ type subtitle_data_file, file_type,data_file_type;
+ 
++# MTK GED and CMDQ procfs nodes for SELinux Enforcing xperm rules
++type proc_ged, fs_type, proc_type;
++type proc_mtk_cmdq, fs_type, proc_type;
++
 diff --git a/sepolicy/file_contexts b/sepolicy/file_contexts
-index c2398dd..1fc2713 100644
+index c2398dd..32a0d41 100644
 --- a/sepolicy/file_contexts
 +++ b/sepolicy/file_contexts
-@@ -496,3 +496,7 @@
+@@ -307,28 +307,29 @@
+ /dev/shf  u:object_r:shf_device:s0
+ 
+ # define raw block partition label
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/proinfo		u:object_r:nvram_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/nvram		u:object_r:nvram_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/nvdata		u:object_r:nvdata_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/frp		u:object_r:frp_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/expdb		u:object_r:expdb_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/misc2		u:object_r:misc2_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/logo		u:object_r:logo_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/para		u:object_r:para_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/tee1		u:object_r:tee_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/tee2		u:object_r:tee_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/seccfg		u:object_r:seccfg_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/secro		u:object_r:secro_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/userdata		u:object_r:userdata_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/cache		u:object_r:cache_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/recovery		u:object_r:recovery_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/protect1		u:object_r:protect1_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/protect2		u:object_r:protect2_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/keystore		u:object_r:keystore_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/oemkeystore	u:object_r:oemkeystore_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/boot	        u:object_r:boot_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/persist           u:object_r:persist_block_device:s0
+-/dev/block/platform/mtk-msdc\.0/[0-9]+\.MSDC0/by-name/system            u:object_r:system_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/proinfo		u:object_r:nvram_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/nvram		u:object_r:nvram_device:s0
++/dev/block/mmcblk0p2		u:object_r:nvram_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/nvdata		u:object_r:nvdata_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/frp		u:object_r:frp_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/expdb		u:object_r:expdb_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/misc2		u:object_r:misc2_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/logo		u:object_r:logo_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/para		u:object_r:para_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/tee1		u:object_r:tee_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/tee2		u:object_r:tee_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/seccfg		u:object_r:seccfg_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/secro		u:object_r:secro_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/userdata		u:object_r:userdata_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/cache		u:object_r:cache_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/recovery		u:object_r:recovery_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/protect1		u:object_r:protect1_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/protect2		u:object_r:protect2_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/keystore		u:object_r:keystore_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/oemkeystore	u:object_r:oemkeystore_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/boot	        u:object_r:boot_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/persist           u:object_r:persist_block_device:s0
++/dev/block/platform/mtk-msdc\.0/[0-9]+\.(msdc0|MSDC0)/by-name/system            u:object_r:system_block_device:s0
+ 
+ #subtitle framework notify pixel data to Gallery apk  via /mnt/subt/xx.tmp file
+ /mnt/subt(/.*)?  u:object_r:subtitle_data_file:s0
+@@ -496,3 +497,10 @@
  
  #fat on nand image
  /fat(/.*)?  u:object_r:fon_image_data_file:s0
 +
-+# Same-process HAL shims loaded by libGLES_mali.so
++# Same-process HAL shims loaded by libGLES_mali.so & gralloc.mt6735.so
 +/(vendor|system/vendor)/lib/libshim_region\.so    u:object_r:same_process_hal_file:s0
 +/(vendor|system/vendor)/lib/libshim_bionic\.so    u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib/hw/gralloc\.mt6735\.so    u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib/libgralloc_extra\.so    u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib/libion_mtk\.so    u:object_r:same_process_hal_file:s0
+diff --git a/sepolicy/genfs_contexts b/sepolicy/genfs_contexts
+index acbb2e1..76c740a 100644
+--- a/sepolicy/genfs_contexts
++++ b/sepolicy/genfs_contexts
+@@ -11,3 +11,9 @@ genfscon proc /driver/icusb u:object_r:proc_icusb:s0
+ genfscon iso9660 / u:object_r:iso9660:s0
+ genfscon rawfs / u:object_r:rawfs:s0
+ #genfscon fuseblk / u:object_r:fuseblk:s0
++
++# MTK GED / CMDQ procfs + standard sysfs labels for health HAL and storaged
++genfscon proc /ged u:object_r:proc_ged:s0
++genfscon proc /mtk_cmdq u:object_r:proc_mtk_cmdq:s0
++genfscon sysfs /devices/battery/power_supply u:object_r:sysfs_batteryinfo:s0
++genfscon sysfs /devices/mtk-msdc.0/11230000.msdc0/mmc_host/mmc0/mmc0:0001/block/mmcblk0/stat u:object_r:sysfs_disk_stat:s0
+diff --git a/sepolicy/grandpplte_enforcing.te b/sepolicy/grandpplte_enforcing.te
+new file mode 100644
+index 0000000..ebbffa1
+--- /dev/null
++++ b/sepolicy/grandpplte_enforcing.te
+@@ -0,0 +1,160 @@
++#============= SELinux Enforcing compatibility rules for SM-G532M (grandppltedx) ==============
++
++# MTK Mali GED (/proc/ged) and CMDQ (/proc/mtk_cmdq) ioctls
++allow { appdomain hal_graphics_composer_default surfaceflinger bootanim } proc_ged:file rw_file_perms;
++allowxperm { appdomain hal_graphics_composer_default surfaceflinger bootanim } proc_ged:file ioctl { 0x6700-0x67ff };
++
++allow { hal_graphics_composer_default hal_camera_default surfaceflinger mediaserver mediacodec } proc_mtk_cmdq:file rw_file_perms;
++allowxperm { hal_graphics_composer_default hal_camera_default surfaceflinger mediaserver mediacodec } proc_mtk_cmdq:file ioctl { 0x7800-0x78ff };
++
++# Fallback ioctl xperm in case kernel 3.18 falls back to proc:file on /proc/ged or /proc/mtk_cmdq
++allowxperm { appdomain hal_graphics_composer_default hal_camera_default surfaceflinger } proc:file ioctl { 0x6700-0x67ff 0x7800-0x78ff };
++
++# HWC / SurfaceFlinger
++allow hal_graphics_composer_default self:netlink_kobject_uevent_socket { read bind create setopt getattr };
++allow hal_graphics_composer_default init:unix_stream_socket connectto;
++allow surfaceflinger hal_graphics_composer_default:dir search;
++allow surfaceflinger hal_graphics_composer_default:file r_file_perms;
++
++# Health / Power HALs
++allow hal_health_default sysfs:file r_file_perms;
++allow hal_power_default sysfs:file rw_file_perms;
++
++# ART memfd:jit-cache on kernel 3.18 + profman reading SP-HALs
++allow appdomain appdomain_tmpfs:file { open read write getattr map };
++allow profman same_process_hal_file:file r_file_perms;
++
++# Connectivity / Adopted storage / Media daemons
++allow stp_dump3 self:netlink_generic_socket { read bind create setopt getattr write };
++allow vold_prepare_subdirs vold_data_file:file { read write open getattr };
++
++# Linker TARGET_LD_SHIM_LIBS O_RDONLY|O_PATH checks across domains on kernel 3.18
++allow domain { same_process_hal_file vendor_file mtk_agpsd_exec }:file { read getattr };
++
++# Core / media / graphics domains loading vendor SP-HAL transitive deps (libged.so, libbwc.so, libmtk_drvb.so, audio.a2dp.default.so, etc.)
++allow { appdomain zygote bootanim audioserver surfaceflinger mediaserver mediacodec cameraserver system_server } vendor_file:file rx_file_perms;
++
++# Zygote, Bootanim, System Server properties & proc_cmdline
++get_prop(bootanim, userspace_reboot_exported_prop)
++get_prop(system_server, userspace_reboot_config_prop)
++get_prop(system_server, userspace_reboot_exported_prop)
++get_prop(zygote, exported_camera_prop)
++allow zygote proc_cmdline:file r_file_perms;
++allow system_server sysfs:file r_file_perms;
++
++# Camera HAL <-> Mediaserver + NVRAM/NVDATA + vndbinder
++allow hal_camera_default mediaserver:binder { call transfer };
++allow mediaserver hal_camera_default:binder { call transfer };
++allow hal_camera_default nvdata_file:dir search;
++allow hal_camera_default nvdata_file:file r_file_perms;
++allow hal_camera_default nvram_data_file:lnk_file read;
++allow hal_camera_default vndbinder_device:chr_file { ioctl open read write };
++
++# Audio HAL
++allow hal_audio_default nvdata_file:dir search;
++allow hal_audio_default nvdata_file:file r_file_perms;
++allow hal_audio_default nvram_data_file:lnk_file read;
++allow hal_audio_default system_file:file r_file_perms;
++allow hal_audio_default property_socket:sock_file write;
++allow hal_audio_default init:unix_stream_socket connectto;
++allow hal_audio_default vendor_default_prop:property_service set;
++
++# Bluetooth HAL
++allow hal_bluetooth_default efs_file:file r_file_perms;
++allow hal_bluetooth_default nvdata_file:dir search;
++allow hal_bluetooth_default nvdata_file:file r_file_perms;
++allow hal_bluetooth_default nvram_data_file:lnk_file read;
++allow hal_bluetooth_default { persist_bt_prop wmt_prop }:file r_file_perms;
++
++# GNSS / HWC / Light / Sensors / Wi-Fi HALs
++allow hal_gnss_default vndbinder_device:chr_file { ioctl open read write };
++allow hal_graphics_composer_default property_socket:sock_file write;
++allow hal_graphics_composer_default vndbinder_device:chr_file { ioctl open read write };
++allow hal_graphics_composer_default vndservicemanager:binder call;
++allow hal_light_default sysfs:file rw_file_perms;
++allow hal_sensors_default sysfs:dir r_dir_perms;
++allow hal_wifi_default vendor_default_prop:property_service set;
++
++# MTK services, init, vendor_init, kernel, netd, gatekeeperd
++allow guiext-server servicemanager:binder { call transfer };
++allow gatekeeperd init:binder call;
++allow init wmtWifi_device:chr_file { open write };
++allow init vendor_file:file { execute execute_no_trans };
++allow init sysfs:file setattr;
++allow init hwservicemanager:binder { call transfer };
++allow vendor_init proc:file write;
++allow kernel efs_file:file r_file_perms;
++allow { mtk_6620_launcher nvram_daemon } default_prop:property_service set;
++allow netd vendor_file:file r_file_perms;
++
++# PQ & xlog proc ioctls
++allow pq proc:file { ioctl r_file_perms };
++allowxperm pq proc:file ioctl { 0x0000-0xffff };
++allow xlog proc:file { ioctl r_file_perms };
++allowxperm xlog proc:file ioctl { 0x0000-0xffff };
++allow xlog persist_mtk_aee_prop:file r_file_perms;
++
++# RIL
++allow rild persist_ril_prop:file r_file_perms;
++allow rild persist_ril_prop:property_service set;
++allow rild proc_net:file write;
++allow rild radio_data_file:dir { getattr search };
++allow rild radio_data_file:file { rw_file_perms ioctl };
++allowxperm rild radio_data_file:file ioctl { 0x0000-0xffff };
++allow rild system_data_file:dir { getattr remove_name write };
++allow rild system_data_file:file { r_file_perms unlink };
++
++# Enforcing early-boot & composer/vndbinder/vendor_init polish
++allow hal_graphics_composer_default proc:file { getattr open read ioctl };
++allowxperm hal_graphics_composer_default proc:file ioctl { 0x0000-0xffff };
++allow hal_graphics_composer_default debug_prop:property_service set;
++
++allow vndservicemanager system_file:file r_file_perms;
++allow vendor_init system_file:file r_file_perms;
++allow vendor_init tmpfs:dir { add_name create write };
++allow vendor_init { cache_file drm_data_file }:dir { getattr search };
++allow vendor_init { dhcp_data_file radio_data_file wifi_data_file }:dir { getattr search setattr };
++allow vendor_init nvram_data_file:lnk_file read;
++allow vendor_init system_data_file:dir { add_name create getattr relabelto search setattr write };
++allow vendor_init system_data_file:file { getattr open read setattr write };
++
++allow init { efs_file nvdata_file protect_f_data_file protect_s_data_file }:dir mounton;
++allow init proc:file setattr;
++allow toolbox zram0_device:blk_file rw_file_perms;
++
++allow { ccci_mdinit hal_audio_default hal_camera_default mnld nvram_daemon } kmsg_device:chr_file getattr;
++allow mtk_agpsd mnt_vendor_file:dir search;
++allow nvram_daemon nvram_data_file:lnk_file getattr;
++allow hal_wifi_supplicant_default vendor_data_file:dir { add_name getattr search setattr write };
++allow hal_wifi_supplicant_default vendor_data_file:sock_file { create getattr setattr unlink write };
++allow crash_dump selinuxfs:file r_file_perms;
++
++# Userspace hwservice/vndservice & final Enforcing polish
++allow hal_gnss_default default_android_hwservice:hwservice_manager { add find };
++allow { hal_audio_default system_server } default_android_hwservice:hwservice_manager find;
++allow hal_camera_default default_android_vndservice:service_manager find;
++allow { hal_audio_default hal_camera_default } block_device:dir search;
++allow kernel efs_file:dir search;
++get_prop(system_server, exported_camera_prop)
++allow system_server hal_light_default:process signal;
++allow init zram0_device:blk_file rw_file_perms;
++allow vendor_init radio_data_file:dir { add_name create write };
++allow vendor_init radio_data_file:lnk_file getattr;
++allow vendor_init wpa_socket:dir { getattr search setattr };
++
++# Runtime polish: BT efs dir, Camera MAINAF/Snap prop, HWC sw_sync, mediaswcodec, gmscore, fsck, system_server
++allow hal_bluetooth_default efs_file:dir search;
++allow hal_camera_default MAINAF_device:chr_file rw_file_perms;
++allow hal_graphics_composer_default sw_sync_device:chr_file rw_file_perms;
++allow mediaswcodec { same_process_hal_file vendor_file }:file rx_file_perms;
++allow mediaswcodec proc_ged:file rw_file_perms;
++allowxperm mediaswcodec proc_ged:file ioctl { 0x6700-0x67ff };
++get_prop(appdomain, exported_camera_prop)
++get_prop(gmscore_app, adbd_prop)
++get_prop(gmscore_app, system_adbd_prop)
++allow system_server proc:file getattr;
++allow system_server proc_ged:file r_file_perms;
++allow fsck media_rw_data_file:dir getattr;
++allow vendor_init packages_list_file:file r_file_perms;
++allow vendor_init radio_data_file:dir remove_name;
++allow vendor_init radio_data_file:lnk_file unlink;
 diff --git a/vendor_prop.mk b/vendor_prop.mk
 index 651d26f..b5e3972 100644
 --- a/vendor_prop.mk

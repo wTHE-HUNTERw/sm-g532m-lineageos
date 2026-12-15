@@ -17,7 +17,8 @@ Entorno reproducible de compilación, portabilidad y correcciones de hardware pa
 ## Build Final Verificada
 
 - **Archivo flasheable (TWRP):** `releases/lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip` (536 MB)
-- **SHA-256:** `42b1c372e3a8f4301fa305890d5971e76a624d2cb737be2353d9ba87ea0903e8`
+- **SHA-256:** `3873e50defe12a4d10a11143d316532243409d1ecc3bc79290780a1eb5144be3`
+- **Estado SELinux:** `Enforcing` nativo al arranque (verificado en dispositivo real y en LineageOS Trust)
 
 ## Estructura del Proyecto
 
@@ -41,7 +42,7 @@ lineage-18.1/
 
 1. **Identificación `SM-G532M` (`grandpplteub`) + Single-SIM**: assert OTA actualizado, detección de bootloader `G532M` y soporte Single/Dual-SIM vía `/proc/simslot_count`.
 2. **Arranque en frío tras descarga al 0% o retiro de batería**: inclusión de `dt.img` (`--dt`) en `boot.img` y modo cargador nativo (`healthd` `/charger`).
-3. **Eliminación del aviso rojo `Kernel is not seandroid enforcing`**: trailer `SEANDROIDENFORCE` en `boot.img` + fallback de reinicio a recovery en `init/reboot.cpp`.
+3. **SELinux Enforcing real & eliminación del aviso rojo `Kernel is not seandroid enforcing`**: corrección en `security/selinux/selinuxfs.c` (eliminación de `new_value = 0` forzado), política completa en `sepolicy/grandpplte_enforcing.te` + `genfs_contexts`/`file_contexts` (`/proc/ged`, `/proc/mtk_cmdq`, `msdc0`/`nvram_device`, `MAINAF`, `sw_sync`, SP-HALs, `IMtkGnss`), trailer `SEANDROIDENFORCE` en `boot.img` y fallback de reinicio a recovery en `init/reboot.cpp`.
 4. **Cámara trasera, cámara frontal y grabación de video 720p con audio (`Snap`)**:
    - Shims propios (`libperfservicenative.so`, `libcam.utils.sensorlistener.so`) evitando desbordamientos de `Parcel` y `SensorListener::createInstance()` nulo.
    - Adaptador de buffers `LegacyANativeWindowBuffer`, callbacks asíncronos MTK en `camera.device@1.0-impl` / `CameraClient` y `media_profiles_V1_0.xml` completo (cámara frontal `cameraId="1"` y AAC/H.264).
