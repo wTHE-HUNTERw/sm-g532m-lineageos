@@ -1,0 +1,23 @@
+diff --git a/grandppltedx-vendor-blobs.mk b/grandppltedx-vendor-blobs.mk
+index 96e5288..68a60d9 100755
+--- a/grandppltedx-vendor-blobs.mk
++++ b/grandppltedx-vendor-blobs.mk
+@@ -1,4 +1,16 @@
+ # self-explanatory
+-PRODUCT_COPY_FILES += $(call find-copy-subdir-files,*,vendor/samsung/grandppltedx/proprietary/vendor,$(TARGET_COPY_OUT_VENDOR))
+-
++GRANDPPLTEDX_FILTERED_VENDOR_BLOBS := \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libshim_audio.so:$(TARGET_COPY_OUT_VENDOR)/lib/libshim_audio.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libshim_camera.so:$(TARGET_COPY_OUT_VENDOR)/lib/libshim_camera.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libshim_gui.so:$(TARGET_COPY_OUT_VENDOR)/lib/libshim_gui.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libshim_mmsdk.so:$(TARGET_COPY_OUT_VENDOR)/lib/libshim_mmsdk.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libicui18n.so:$(TARGET_COPY_OUT_VENDOR)/lib/libicui18n.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libalsautils.so:$(TARGET_COPY_OUT_VENDOR)/lib/libalsautils.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libperfservicenative.so:$(TARGET_COPY_OUT_VENDOR)/lib/libperfservicenative.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/libcam.utils.sensorlistener.so:$(TARGET_COPY_OUT_VENDOR)/lib/libcam.utils.sensorlistener.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/lib/hw/gatekeeper.default.so:$(TARGET_COPY_OUT_VENDOR)/lib/hw/gatekeeper.default.so \
++	vendor/samsung/grandppltedx/proprietary/vendor/bin/hw/android.hardware.drm@1.1-service.widevine:$(TARGET_COPY_OUT_VENDOR)/bin/hw/android.hardware.drm@1.1-service.widevine \
++	vendor/samsung/grandppltedx/proprietary/vendor/etc/init/android.hardware.drm@1.1-service.widevine.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.drm@1.1-service.widevine.rc \
++	vendor/samsung/grandppltedx/proprietary/vendor/bin/move_widevine_data.sh:$(TARGET_COPY_OUT_VENDOR)/bin/move_widevine_data.sh
+ 
++PRODUCT_COPY_FILES += $(filter-out $(GRANDPPLTEDX_FILTERED_VENDOR_BLOBS),$(call find-copy-subdir-files,*,vendor/samsung/grandppltedx/proprietary/vendor,$(TARGET_COPY_OUT_VENDOR)))

@@ -1,0 +1,21 @@
+# Directorios de codigo fuente, compilacion y cache (no subir a Git)
+src/
+ccache/
+out/
+backups/
+gapps/
+tools/
+
+# Binarios pesados de releases (subirlos via GitHub Releases, no al repo git)
+*.zip
+*.tar
+*.md5
+*.img
+!lineage-18.1/patches/device/samsung/grandppltedx/dt.img
+
+# Logs y temporales
+*.log
+*.tmp
+*.swp
+*~
+.DS_Store

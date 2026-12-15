@@ -1,0 +1,21 @@
+diff --git a/contents/configuration/baseconfig.cc b/contents/configuration/baseconfig.cc
+index d9aa86d..b5693e2 100644
+--- a/contents/configuration/baseconfig.cc
++++ b/contents/configuration/baseconfig.cc
+@@ -67,6 +67,7 @@ android::linkerconfig::modules::Configuration CreateBaseConfiguration(
+ 
+       {"/odm/bin/", "vendor"},
+       {"/vendor/bin/", "vendor"},
++      {"/system/vendor/bin/", "vendor"},
+       {"/data/nativetest/odm", "vendor"},
+       {"/data/nativetest64/odm", "vendor"},
+       {"/data/benchmarktest/odm", "vendor"},
+@@ -100,7 +101,7 @@ android::linkerconfig::modules::Configuration CreateBaseConfiguration(
+     }
+   } else {
+     RemoveSection(dirToSection, "product");
+-    RemoveSection(dirToSection, "vendor");
++    RedirectSection(dirToSection, "vendor", "system");
+   }
+ 
+   sections.emplace_back(BuildUnrestrictedSection(ctx));

@@ -1,0 +1,584 @@
+diff --git a/audio/core/all-versions/default/Device.cpp b/audio/core/all-versions/default/Device.cpp
+index 6260ba1..d0af3d9 100644
+--- a/audio/core/all-versions/default/Device.cpp
++++ b/audio/core/all-versions/default/Device.cpp
+@@ -30,6 +30,8 @@
+ #include <memory.h>
+ #include <string.h>
+ #include <algorithm>
++#include <cstddef>
++#include <vector>
+ 
+ #include <android/log.h>
+ 
+@@ -278,6 +280,48 @@ Return<void> Device::createAudioPatch(const hidl_vec<AudioPortConfig>& sources,
+     return Void();
+ }
+ 
++namespace {
++
++// Marshmallow vendor audio blobs omit union audio_io_flags before ext in audio_port_config.
++struct LegacyAudioPortConfig {
++    audio_port_handle_t id;
++    audio_port_role_t role;
++    audio_port_type_t type;
++    unsigned int config_mask;
++    unsigned int sample_rate;
++    audio_channel_mask_t channel_mask;
++    audio_format_t format;
++    struct audio_gain_config gain;
++    union {
++        struct audio_port_config_device_ext device;
++        struct audio_port_config_mix_ext mix;
++        struct audio_port_config_session_ext session;
++    } ext;
++};
++
++static_assert(sizeof(LegacyAudioPortConfig) == 212,
++              "LegacyAudioPortConfig size mismatch for 32-bit Marshmallow audio HAL");
++static_assert(offsetof(LegacyAudioPortConfig, ext) == 0xac,
++              "LegacyAudioPortConfig ext offset mismatch for Marshmallow audio HAL");
++static_assert(sizeof(decltype(LegacyAudioPortConfig::ext)) ==
++                  sizeof(decltype(audio_port_config::ext)),
++              "LegacyAudioPortConfig ext size mismatch");
++
++void packLegacyAudioPortConfig(const struct audio_port_config& src, LegacyAudioPortConfig* dst) {
++    memset(dst, 0, sizeof(*dst));
++    dst->id = src.id;
++    dst->role = src.role;
++    dst->type = src.type;
++    dst->config_mask = src.config_mask;
++    dst->sample_rate = src.sample_rate;
++    dst->channel_mask = src.channel_mask;
++    dst->format = src.format;
++    dst->gain = src.gain;
++    memcpy(&dst->ext, &src.ext, sizeof(dst->ext));
++}
++
++}  // namespace
++
+ std::tuple<Result, AudioPatchHandle> Device::createOrUpdateAudioPatch(
+         AudioPatchHandle patch, const hidl_vec<AudioPortConfig>& sources,
+         const hidl_vec<AudioPortConfig>& sinks) {
+@@ -285,10 +329,27 @@ std::tuple<Result, AudioPatchHandle> Device::createOrUpdateAudioPatch(
+     if (version() >= AUDIO_DEVICE_API_VERSION_3_0) {
+         std::unique_ptr<audio_port_config[]> halSources(HidlUtils::audioPortConfigsToHal(sources));
+         std::unique_ptr<audio_port_config[]> halSinks(HidlUtils::audioPortConfigsToHal(sinks));
++        std::vector<LegacyAudioPortConfig> legacySources(sources.size());
++        std::vector<LegacyAudioPortConfig> legacySinks(sinks.size());
++        for (size_t i = 0; i < sources.size(); ++i) {
++            packLegacyAudioPortConfig(halSources[i], &legacySources[i]);
++        }
++        for (size_t i = 0; i < sinks.size(); ++i) {
++            packLegacyAudioPortConfig(halSinks[i], &legacySinks[i]);
++        }
++        const struct audio_port_config* legacySourcesPtr =
++            legacySources.empty()
++                ? nullptr
++                : reinterpret_cast<const struct audio_port_config*>(legacySources.data());
++        const struct audio_port_config* legacySinksPtr =
++            legacySinks.empty()
++                ? nullptr
++                : reinterpret_cast<const struct audio_port_config*>(legacySinks.data());
+         audio_patch_handle_t halPatch = static_cast<audio_patch_handle_t>(patch);
+-        retval = analyzeStatus("create_audio_patch",
+-                               mDevice->create_audio_patch(mDevice, sources.size(), &halSources[0],
+-                                                           sinks.size(), &halSinks[0], &halPatch));
++        retval = analyzeStatus(
++            "create_audio_patch",
++            mDevice->create_audio_patch(mDevice, sources.size(), legacySourcesPtr, sinks.size(),
++                                        legacySinksPtr, &halPatch));
+         if (retval == Result::OK) {
+             patch = static_cast<AudioPatchHandle>(halPatch);
+         }
+@@ -321,8 +382,12 @@ Return<Result> Device::setAudioPortConfig(const AudioPortConfig& config) {
+     if (version() >= AUDIO_DEVICE_API_VERSION_3_0) {
+         struct audio_port_config halPortConfig;
+         HidlUtils::audioPortConfigToHal(config, &halPortConfig);
+-        return analyzeStatus("set_audio_port_config",
+-                             mDevice->set_audio_port_config(mDevice, &halPortConfig));
++        LegacyAudioPortConfig legacyPortConfig;
++        packLegacyAudioPortConfig(halPortConfig, &legacyPortConfig);
++        return analyzeStatus(
++            "set_audio_port_config",
++            mDevice->set_audio_port_config(
++                mDevice, reinterpret_cast<const struct audio_port_config*>(&legacyPortConfig)));
+     }
+     return Result::NOT_SUPPORTED;
+ }
+@@ -374,7 +439,7 @@ Return<void> Device::debugDump(const hidl_handle& fd) {
+ #endif
+ 
+ Return<void> Device::debug(const hidl_handle& fd, const hidl_vec<hidl_string>& /* options */) {
+-    if (fd.getNativeHandle() != nullptr && fd->numFds == 1) {
++    if (fd.getNativeHandle() != nullptr && fd->numFds == 1 && mDevice->dump != nullptr) {
+         analyzeStatus("dump", mDevice->dump(mDevice, fd->data[0]));
+     }
+     return Void();
+diff --git a/audio/core/all-versions/default/StreamIn.cpp b/audio/core/all-versions/default/StreamIn.cpp
+index d38e225..f1e0a68 100644
+--- a/audio/core/all-versions/default/StreamIn.cpp
++++ b/audio/core/all-versions/default/StreamIn.cpp
+@@ -422,22 +422,10 @@ Return<uint32_t> StreamIn::getInputFramesLost() {
+ }
+ 
+ // static
+-Result StreamIn::getCapturePositionImpl(audio_stream_in_t* stream, uint64_t* frames,
+-                                        uint64_t* time) {
+-    // HAL may have a stub function, always returning ENOSYS, don't
+-    // spam the log in this case.
+-    static const std::vector<int> ignoredErrors{ENOSYS};
+-    Result retval(Result::NOT_SUPPORTED);
+-    if (stream->get_capture_position == NULL) return retval;
+-    int64_t halFrames, halTime;
+-    retval = Stream::analyzeStatus("get_capture_position",
+-                                   stream->get_capture_position(stream, &halFrames, &halTime),
+-                                   ignoredErrors);
+-    if (retval == Result::OK) {
+-        *frames = halFrames;
+-        *time = halTime;
+-    }
+-    return retval;
++Result StreamIn::getCapturePositionImpl(audio_stream_in_t* /*stream*/, uint64_t* /*frames*/,
++                                        uint64_t* /*time*/) {
++    // Legacy Marshmallow audio HAL struct does not have get_capture_position
++    return Result::NOT_SUPPORTED;
+ };
+ 
+ Return<void> StreamIn::getCapturePosition(getCapturePosition_cb _hidl_cb) {
+@@ -452,51 +440,15 @@ Return<void> StreamIn::debug(const hidl_handle& fd, const hidl_vec<hidl_string>&
+ }
+ 
+ #if MAJOR_VERSION >= 4
+-Return<void> StreamIn::updateSinkMetadata(const SinkMetadata& sinkMetadata) {
+-    if (mStream->update_sink_metadata == nullptr) {
+-        return Void();  // not supported by the HAL
+-    }
+-    std::vector<record_track_metadata> halTracks;
+-    halTracks.reserve(sinkMetadata.tracks.size());
+-    for (auto& metadata : sinkMetadata.tracks) {
+-        record_track_metadata halTrackMetadata = {
+-            .source = static_cast<audio_source_t>(metadata.source), .gain = metadata.gain};
+-#if MAJOR_VERSION >= 5
+-        if (metadata.destination.getDiscriminator() ==
+-            RecordTrackMetadata::Destination::hidl_discriminator::device) {
+-            halTrackMetadata.dest_device =
+-                static_cast<audio_devices_t>(metadata.destination.device().device);
+-            strncpy(halTrackMetadata.dest_device_address,
+-                    deviceAddressToHal(metadata.destination.device()).c_str(),
+-                    AUDIO_DEVICE_MAX_ADDRESS_LEN);
+-        }
+-#endif
+-        halTracks.push_back(halTrackMetadata);
+-    }
+-    const sink_metadata_t halMetadata = {
+-        .track_count = halTracks.size(),
+-        .tracks = halTracks.data(),
+-    };
+-    mStream->update_sink_metadata(mStream, &halMetadata);
++Return<void> StreamIn::updateSinkMetadata(const SinkMetadata& /*sinkMetadata*/) {
++    // Legacy Marshmallow audio HAL struct does not have update_sink_metadata
+     return Void();
+ }
+ 
+ Return<void> StreamIn::getActiveMicrophones(getActiveMicrophones_cb _hidl_cb) {
+-    Result retval = Result::NOT_SUPPORTED;
+-    size_t actual_mics = AUDIO_MICROPHONE_MAX_COUNT;
+-    audio_microphone_characteristic_t mic_array[AUDIO_MICROPHONE_MAX_COUNT];
+-
++    // Legacy Marshmallow audio HAL struct does not have get_active_microphones
+     hidl_vec<MicrophoneInfo> microphones;
+-    if (mStream->get_active_microphones != NULL &&
+-        mStream->get_active_microphones(mStream, &mic_array[0], &actual_mics) == 0) {
+-        microphones.resize(actual_mics);
+-        for (size_t i = 0; i < actual_mics; ++i) {
+-            halToMicrophoneCharacteristics(&microphones[i], mic_array[i]);
+-        }
+-        retval = Result::OK;
+-    }
+-
+-    _hidl_cb(retval, microphones);
++    _hidl_cb(Result::NOT_SUPPORTED, microphones);
+     return Void();
+ }
+ #endif
+diff --git a/audio/core/all-versions/default/StreamOut.cpp b/audio/core/all-versions/default/StreamOut.cpp
+index af3307a..5b85cad 100644
+--- a/audio/core/all-versions/default/StreamOut.cpp
++++ b/audio/core/all-versions/default/StreamOut.cpp
+@@ -561,24 +561,8 @@ Return<void> StreamOut::debug(const hidl_handle& fd, const hidl_vec<hidl_string>
+ }
+ 
+ #if MAJOR_VERSION >= 4
+-Return<void> StreamOut::updateSourceMetadata(const SourceMetadata& sourceMetadata) {
+-    if (mStream->update_source_metadata == nullptr) {
+-        return Void();  // not supported by the HAL
+-    }
+-    std::vector<playback_track_metadata> halTracks;
+-    halTracks.reserve(sourceMetadata.tracks.size());
+-    for (auto& metadata : sourceMetadata.tracks) {
+-        halTracks.push_back({
+-            .usage = static_cast<audio_usage_t>(metadata.usage),
+-            .content_type = static_cast<audio_content_type_t>(metadata.contentType),
+-            .gain = metadata.gain,
+-        });
+-    }
+-    const source_metadata_t halMetadata = {
+-        .track_count = halTracks.size(),
+-        .tracks = halTracks.data(),
+-    };
+-    mStream->update_source_metadata(mStream, &halMetadata);
++Return<void> StreamOut::updateSourceMetadata(const SourceMetadata& /*sourceMetadata*/) {
++    // Legacy Marshmallow audio HAL struct does not have update_source_metadata
+     return Void();
+ }
+ Return<Result> StreamOut::selectPresentation(int32_t /*presentationId*/, int32_t /*programId*/) {
+diff --git a/camera/device/1.0/default/CameraDevice.cpp b/camera/device/1.0/default/CameraDevice.cpp
+index cbea3f0..01b9b16 100644
+--- a/camera/device/1.0/default/CameraDevice.cpp
++++ b/camera/device/1.0/default/CameraDevice.cpp
+@@ -15,6 +15,11 @@
+  */
+ 
+ #define LOG_TAG "CamDev@1.0-impl"
++#include <atomic>
++#include <condition_variable>
++#include <deque>
++#include <mutex>
++#include <thread>
+ #include <hardware/camera.h>
+ #include <hardware/gralloc1.h>
+ #include <hidlmemory/mapping.h>
+@@ -35,6 +40,45 @@ using ::android::hardware::graphics::common::V1_0::BufferUsage;
+ using ::android::hardware::graphics::common::V1_0::PixelFormat;
+ 
+ HandleImporter CameraDevice::sHandleImporter;
++static std::atomic<CameraDevice*> sActiveCameraDevice{nullptr};
++
++namespace {
++struct AsyncNotifyEvent {
++    sp<ICameraDeviceCallback> cb;
++    int32_t msgType;
++    int32_t ext1;
++    int32_t ext2;
++};
++std::mutex sNotifyMutex;
++std::condition_variable sNotifyCv;
++std::deque<AsyncNotifyEvent> sNotifyQueue;
++std::once_flag sNotifyThreadOnce;
++
++void enqueueAsyncNotify(const sp<ICameraDeviceCallback>& cb,
++        int32_t msgType, int32_t ext1, int32_t ext2) {
++    std::call_once(sNotifyThreadOnce, []() {
++        std::thread([]() {
++            for (;;) {
++                AsyncNotifyEvent ev;
++                {
++                    std::unique_lock<std::mutex> lock(sNotifyMutex);
++                    sNotifyCv.wait(lock, []() { return !sNotifyQueue.empty(); });
++                    ev = std::move(sNotifyQueue.front());
++                    sNotifyQueue.pop_front();
++                }
++                if (ev.cb != nullptr) {
++                    ev.cb->notifyCallback((NotifyCallbackMsg) ev.msgType, ev.ext1, ev.ext2);
++                }
++            }
++        }).detach();
++    });
++    {
++        std::lock_guard<std::mutex> lock(sNotifyMutex);
++        sNotifyQueue.push_back({cb, msgType, ext1, ext2});
++    }
++    sNotifyCv.notify_one();
++}
++} // namespace
+ 
+ Status CameraDevice::getHidlStatus(const int& status) {
+     switch (status) {
+@@ -136,9 +180,25 @@ void CameraDevice::setConnectionStatus(bool connected) {
+ }
+ 
+ void CameraDevice::CameraPreviewWindow::cleanUpCirculatingBuffers() {
++#ifndef __LP64__
++    static_assert(offsetof(LegacyANativeWindowBuffer, incRef) == 24, "incRef offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, decRef) == 28, "decRef offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, width) == 32, "width offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, height) == 36, "height offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, stride) == 40, "stride offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, format) == 44, "format offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, usage) == 48, "usage offset");
++    static_assert(offsetof(LegacyANativeWindowBuffer, handle) == 60, "handle offset");
++#endif
+     Mutex::Autolock _l(mLock);
+-    for (auto pair : mCirculatingBuffers) {
+-        sHandleImporter.freeBuffer(pair.second);
++    for (auto& pair : mCirculatingBuffers) {
++        if (pair.second != nullptr) {
++            if (pair.second->handle != nullptr) {
++                sHandleImporter.freeBuffer(pair.second->handle);
++                pair.second->handle = nullptr;
++            }
++            sDecRef(pair.second);
++        }
+     }
+     mCirculatingBuffers.clear();
+     mBufferIdMap.clear();
+@@ -171,11 +231,22 @@ int CameraDevice::sDequeueBuffer(struct preview_stream_ops* w,
+                         s = Status::INTERNAL_ERROR;
+                         return;
+                     } else {
+-                        object->mCirculatingBuffers[bufferId] = importedBuf;
+-                        object->mBufferIdMap[&(object->mCirculatingBuffers[bufferId])] = bufferId;
++                        auto* anb = new CameraPreviewWindow::LegacyANativeWindowBuffer{};
++                        anb->incRef = CameraPreviewWindow::sIncRef;
++                        anb->decRef = CameraPreviewWindow::sDecRef;
++                        anb->handle = importedBuf;
++                        anb->refCount.store(1, std::memory_order_relaxed);
++                        object->mCirculatingBuffers[bufferId] = anb;
++                        object->mBufferIdMap[&(anb->handle)] = bufferId;
+                     }
+                 }
+-                *buffer = &(object->mCirculatingBuffers[bufferId]);
++                auto* anb = object->mCirculatingBuffers[bufferId];
++                anb->width = object->mWidth;
++                anb->height = object->mHeight;
++                anb->stride = static_cast<int>(strd);
++                anb->format = object->mFormat;
++                anb->usage = object->mUsage;
++                *buffer = &(anb->handle);
+                 *stride = strd;
+             }
+         });
+@@ -192,7 +263,16 @@ int CameraDevice::sEnqueueBuffer(struct preview_stream_ops* w, buffer_handle_t*
+         ALOGE("%s: camera HAL calling preview ops while there is no preview window!", __FUNCTION__);
+         return INVALID_OPERATION;
+     }
+-    uint64_t bufferId = object->mBufferIdMap.at(buffer);
++    uint64_t bufferId = 0;
++    {
++        Mutex::Autolock _l(object->mLock);
++        auto it = object->mBufferIdMap.find(buffer);
++        if (it == object->mBufferIdMap.end()) {
++            ALOGE("%s: unknown preview buffer %p!", __FUNCTION__, buffer);
++            return BAD_VALUE;
++        }
++        bufferId = it->second;
++    }
+     return getStatusT(object->mPreviewCallback->enqueueBuffer(bufferId));
+ }
+ 
+@@ -202,7 +282,16 @@ int CameraDevice::sCancelBuffer(struct preview_stream_ops* w, buffer_handle_t* b
+         ALOGE("%s: camera HAL calling preview ops while there is no preview window!", __FUNCTION__);
+         return INVALID_OPERATION;
+     }
+-    uint64_t bufferId = object->mBufferIdMap.at(buffer);
++    uint64_t bufferId = 0;
++    {
++        Mutex::Autolock _l(object->mLock);
++        auto it = object->mBufferIdMap.find(buffer);
++        if (it == object->mBufferIdMap.end()) {
++            ALOGE("%s: unknown preview buffer %p!", __FUNCTION__, buffer);
++            return BAD_VALUE;
++        }
++        bufferId = it->second;
++    }
+     return getStatusT(object->mPreviewCallback->cancelBuffer(bufferId));
+ }
+ 
+@@ -225,6 +314,9 @@ int CameraDevice::sSetBuffersGeometry(struct preview_stream_ops* w,
+         return INVALID_OPERATION;
+     }
+ 
++    object->mWidth = width;
++    object->mHeight = height;
++    object->mFormat = format;
+     object->cleanUpCirculatingBuffers();
+     return getStatusT(
+             object->mPreviewCallback->setBuffersGeometry(width, height, (PixelFormat) format));
+@@ -258,6 +350,7 @@ int CameraDevice::sSetUsage(struct preview_stream_ops* w, int usage) {
+         return INVALID_OPERATION;
+     }
+ 
++    object->mUsage = usage;
+     object->cleanUpCirculatingBuffers();
+     return getStatusT(object->mPreviewCallback->setUsage((BufferUsage)usage));
+ }
+@@ -362,7 +455,10 @@ CameraDevice::CameraHeapMemory::~CameraHeapMemory() {
+ camera_memory_t* CameraDevice::sGetMemory(int fd, size_t buf_size, uint_t num_bufs, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
+-    if (object->mDeviceCallback == nullptr) {
++    if (object == nullptr) {
++        object = sActiveCameraDevice.load();
++    }
++    if (object == nullptr || object->mDeviceCallback == nullptr) {
+         ALOGE("%s: camera HAL request memory while camera is not opened!", __FUNCTION__);
+         return nullptr;
+     }
+@@ -415,8 +511,11 @@ void CameraDevice::sPutMemory(camera_memory_t *data) {
+ void CameraDevice::sNotifyCb(int32_t msg_type, int32_t ext1, int32_t ext2, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
+-    if (object->mDeviceCallback != nullptr) {
+-        object->mDeviceCallback->notifyCallback((NotifyCallbackMsg) msg_type, ext1, ext2);
++    if (object == nullptr) {
++        object = sActiveCameraDevice.load();
++    }
++    if (object != nullptr && object->mDeviceCallback != nullptr) {
++        enqueueAsyncNotify(object->mDeviceCallback, msg_type, ext1, ext2);
+     }
+ }
+ 
+@@ -424,6 +523,17 @@ void CameraDevice::sDataCb(int32_t msg_type, const camera_memory_t *data, unsign
+         camera_frame_metadata_t *metadata, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
++    if (object == nullptr) {
++        object = sActiveCameraDevice.load();
++    }
++    if (object == nullptr) {
++        ALOGE("%s: null CameraDevice user pointer and no active camera!", __FUNCTION__);
++        return;
++    }
++    if (data == nullptr || data->handle == nullptr) {
++        ALOGE("%s: null camera_memory_t!", __FUNCTION__);
++        return;
++    }
+     sp<CameraHeapMemory> mem(static_cast<CameraHeapMemory*>(data->handle));
+     if (index >= mem->mNumBufs) {
+         ALOGE("%s: invalid buffer index %d, max allowed is %d", __FUNCTION__,
+@@ -536,6 +646,17 @@ void CameraDevice::sDataCbTimestamp(nsecs_t timestamp, int32_t msg_type,
+         const camera_memory_t *data, unsigned index, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
++    if (object == nullptr) {
++        object = sActiveCameraDevice.load();
++    }
++    if (object == nullptr) {
++        ALOGE("%s: null CameraDevice user pointer and no active camera!", __FUNCTION__);
++        return;
++    }
++    if (data == nullptr || data->handle == nullptr) {
++        ALOGE("%s: null camera_memory_t!", __FUNCTION__);
++        return;
++    }
+     // Start refcounting the heap object from here on.  When the clients
+     // drop all references, it will be destroyed (as well as the enclosed
+     // MemoryHeapBase.
+@@ -719,6 +840,7 @@ Return<Status> CameraDevice::open(const sp<ICameraDeviceCallback>& callback) {
+     }
+ #endif
+ 
++    sActiveCameraDevice.store(this);
+     if (mDevice->ops->set_callbacks) {
+         mDevice->ops->set_callbacks(mDevice,
+                 sNotifyCb, sDataCb, sDataCbTimestamp, sGetMemory, this);
+@@ -828,14 +950,19 @@ Return<Status> CameraDevice::storeMetaDataInBuffers(bool enable) {
+         ALOGE("%s called while camera is not opened", __FUNCTION__);
+         return Status::OPERATION_NOT_SUPPORTED;
+     }
+-    if (mDevice->ops->store_meta_data_in_buffers) {
+-        status_t s = mDevice->ops->store_meta_data_in_buffers(mDevice, enable);
+-        if (s == OK && enable) {
+-            mMetadataMode = true;
++    if (enable) {
++        if (mDevice->ops->store_meta_data_in_buffers) {
++            mDevice->ops->store_meta_data_in_buffers(mDevice, false);
+         }
++        mMetadataMode = false;
++        return Status::OPERATION_NOT_SUPPORTED;
++    }
++    if (mDevice->ops->store_meta_data_in_buffers) {
++        status_t s = mDevice->ops->store_meta_data_in_buffers(mDevice, false);
++        mMetadataMode = false;
+         return getHidlStatus(s);
+     }
+-    return enable ? Status::ILLEGAL_ARGUMENT : Status::OK;
++    return Status::OK;
+ }
+ 
+ Return<Status> CameraDevice::startRecording() {
+@@ -1056,6 +1183,8 @@ Return<void> CameraDevice::close() {
+ 
+ void CameraDevice::closeLocked() {
+     ALOGI("Closing camera %s", mCameraId.c_str());
++    CameraDevice* expected = this;
++    sActiveCameraDevice.compare_exchange_strong(expected, nullptr);
+     if(mDevice) {
+         int rc = mDevice->common.close(&mDevice->common);
+         if (rc != OK) {
+diff --git a/camera/device/1.0/default/CameraDevice_1_0.h b/camera/device/1.0/default/CameraDevice_1_0.h
+index 2b35a73..947387f 100644
+--- a/camera/device/1.0/default/CameraDevice_1_0.h
++++ b/camera/device/1.0/default/CameraDevice_1_0.h
+@@ -17,6 +17,8 @@
+ #ifndef ANDROID_HARDWARE_CAMERA_DEVICE_V1_0_CAMERADEVICE_H
+ #define ANDROID_HARDWARE_CAMERA_DEVICE_V1_0_CAMERADEVICE_H
+ 
++#include <atomic>
++#include <cstddef>
+ #include <unordered_map>
+ #include "utils/Mutex.h"
+ #include "utils/SortedVector.h"
+@@ -149,12 +151,46 @@ private:
+ 
+     void initHalPreviewWindow();
+     struct CameraPreviewWindow : public preview_stream_ops {
++        // Legacy 32-bit Marshmallow ANativeWindowBuffer layout expected by MTK
++        // libcam.client.so (StreamImgBuf computes container_of(handle, ANativeWindowBuffer, handle)).
++        struct LegacyANativeWindowBuffer {
++            int magic;
++            int version;
++            int reserved[4];
++            void (*incRef)(LegacyANativeWindowBuffer* base);
++            void (*decRef)(LegacyANativeWindowBuffer* base);
++            int width;
++            int height;
++            int stride;
++            int format;
++            int usage;
++            void* reserved_ptr[2];
++            buffer_handle_t handle;
++            void* reserved_proc[8];
++            std::atomic<int32_t> refCount;
++        };
++
++        static void sIncRef(LegacyANativeWindowBuffer* buf) {
++            if (buf) {
++                buf->refCount.fetch_add(1, std::memory_order_relaxed);
++            }
++        }
++        static void sDecRef(LegacyANativeWindowBuffer* buf) {
++            if (buf && buf->refCount.fetch_sub(1, std::memory_order_acq_rel) == 1) {
++                delete buf;
++            }
++        }
++
+         // Called when we expect buffer will be re-allocated
+         void cleanUpCirculatingBuffers();
+ 
+         Mutex mLock;
+         sp<ICameraDevicePreviewCallback> mPreviewCallback = nullptr;
+-        std::unordered_map<uint64_t, buffer_handle_t> mCirculatingBuffers;
++        int mWidth = 0;
++        int mHeight = 0;
++        int mFormat = 0;
++        int mUsage = 0;
++        std::unordered_map<uint64_t, LegacyANativeWindowBuffer*> mCirculatingBuffers;
+         std::unordered_map<buffer_handle_t*, uint64_t> mBufferIdMap;
+     } mHalPreviewWindow;
+ 
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+index 3702171..c662ad8 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+@@ -1294,7 +1294,8 @@ Error HWC2On1Adapter::Display::set(hwc_display_contents_1& hwcContents) {
+     auto& clientTargetLayer = hwcContents.hwLayers[numLayers - 1];
+     if (clientTargetLayer.compositionType == HWC_FRAMEBUFFER_TARGET) {
+         clientTargetLayer.handle = mClientTarget.getBuffer();
+-        clientTargetLayer.acquireFenceFd = mClientTarget.getFence();
++        close(mClientTarget.getFence());
++        clientTargetLayer.acquireFenceFd = -1;
+     } else {
+         ALOGE("[%" PRIu64 "] set: last HWC layer wasn't FRAMEBUFFER_TARGET",
+                 mId);

@@ -1,0 +1,29 @@
+diff --git a/server/TetherController.cpp b/server/TetherController.cpp
+index 2445fb7..690fd90 100644
+--- a/server/TetherController.cpp
++++ b/server/TetherController.cpp
+@@ -749,16 +749,22 @@ int TetherController::setForwardRules(bool add, const char *intIface, const char
+         "%s %s -i %s -m rpfilter --invert ! -s fe80::/64 -j DROP\n"
+         "COMMIT\n", op, LOCAL_RAW_PREROUTING, intIface);
+     if (iptablesRestoreFunction(V6, rpfilterCmd, nullptr) == -1 && add) {
+-        return -EREMOTEIO;
++        ALOGW("Ignoring IPv6 rpfilter failure on legacy kernel");
+     }
+ 
+-    std::vector<std::string> v4 = {
++    std::vector<std::string> v4Ftp = {
+             "*raw",
+             StringPrintf("%s %s -p tcp --dport 21 -i %s -j CT --helper ftp", op,
+                          LOCAL_RAW_PREROUTING, intIface),
+             StringPrintf("%s %s -p tcp --dport 1723 -i %s -j CT --helper pptp", op,
+                          LOCAL_RAW_PREROUTING, intIface),
+             "COMMIT",
++    };
++    if (iptablesRestoreFunction(V4, Join(v4Ftp, '\n'), nullptr) == -1) {
++        ALOGW("Ignoring IPv4 FTP/PPTP conntrack helper failure on legacy kernel");
++    }
++
++    std::vector<std::string> v4 = {
+             "*filter",
+             StringPrintf("%s %s -i %s -o %s -m state --state ESTABLISHED,RELATED -g %s", op,
+                          LOCAL_FORWARD, extIface, intIface, LOCAL_TETHER_COUNTERS_CHAIN),

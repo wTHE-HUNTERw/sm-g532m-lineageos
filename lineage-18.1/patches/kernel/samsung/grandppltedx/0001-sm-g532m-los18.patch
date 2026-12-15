@@ -1,0 +1,767 @@
+diff --git a/arch/arm/configs/mt6737t-grandpplte_defconfig b/arch/arm/configs/mt6737t-grandpplte_defconfig
+index 803ee40d..90d2008f 100644
+--- a/arch/arm/configs/mt6737t-grandpplte_defconfig
++++ b/arch/arm/configs/mt6737t-grandpplte_defconfig
+@@ -42,7 +42,7 @@ CONFIG_KERNEL_GZIP=y
+ # CONFIG_KERNEL_LZO is not set
+ # CONFIG_KERNEL_LZ4 is not set
+ CONFIG_DEFAULT_HOSTNAME="(none)"
+-# CONFIG_SWAP is not set
++CONFIG_SWAP=y
+ # CONFIG_SYSVIPC is not set
+ # CONFIG_POSIX_MQUEUE is not set
+ CONFIG_CROSS_MEMORY_ATTACH=y
+@@ -443,10 +443,10 @@ CONFIG_ZONE_DMA_FLAG=0
+ # CONFIG_KSM is not set
+ CONFIG_DEFAULT_MMAP_MIN_ADDR=4096
+ # CONFIG_CLEANCACHE is not set
+-CONFIG_FRONTSWAP=y
++# CONFIG_FRONTSWAP is not set
+ CONFIG_PROCESS_RECLAIM=y
+ # CONFIG_CMA is not set
+-CONFIG_ZSWAP=y
++# CONFIG_ZSWAP is not set
+ # CONFIG_ZSWAP_COMPACTION is not set
+ # CONFIG_ZSWAP_ENABLE_WRITEBACK is not set
+ CONFIG_ZPOOL=y
+@@ -839,7 +839,7 @@ CONFIG_NETFILTER_XT_MATCH_MARK=y
+ CONFIG_NETFILTER_XT_MATCH_MULTIPORT=y
+ # CONFIG_NETFILTER_XT_MATCH_NFACCT is not set
+ # CONFIG_NETFILTER_XT_MATCH_OSF is not set
+-CONFIG_NETFILTER_XT_MATCH_OWNER=y
++# CONFIG_NETFILTER_XT_MATCH_OWNER is not set
+ CONFIG_NETFILTER_XT_MATCH_POLICY=y
+ CONFIG_NETFILTER_XT_MATCH_PHYSDEV=y
+ CONFIG_NETFILTER_XT_MATCH_PKTTYPE=y
+@@ -1360,7 +1360,7 @@ CONFIG_MTK_SMI_EXT=y
+ CONFIG_MTK_CPU_HOTPLUG_DEBUG_0=y
+ # CONFIG_MTK_CPU_HOTPLUG_DEBUG_1 is not set
+ CONFIG_MTK_CPU_HOTPLUG_DEBUG_2=y
+-CONFIG_SYSTEM_BOOTUP_CPU_BOOST=y
++# CONFIG_SYSTEM_BOOTUP_CPU_BOOST is not set
+ # CONFIG_CPU_DVFS_SYSTEM_BOOTUP_BOOST is not set
+ CONFIG_DISABLE_SCREEN_OFF_DVFS_ENHANCEMENT=y
+ CONFIG_MTK_BOOT=y
+@@ -3411,11 +3411,11 @@ CONFIG_VFAT_FS=y
+ CONFIG_FAT_DEFAULT_CODEPAGE=437
+ CONFIG_FAT_DEFAULT_IOCHARSET="iso8859-1"
+ CONFIG_FAT_VIRTUAL_XATTR=y
+-CONFIG_FAT_VIRTUAL_XATTR_SELINUX_LABEL="u:object_r:sdcard_external:s0"
++CONFIG_FAT_VIRTUAL_XATTR_SELINUX_LABEL="u:object_r:vfat:s0"
+ CONFIG_FAT_SUPPORT_STLOG=y
+ CONFIG_EXFAT_FS=y
+ CONFIG_EXFAT_VIRTUAL_XATTR=y
+-CONFIG_EXFAT_VIRTUAL_XATTR_SELINUX_LABEL="u:object_r:sdcard_external:s0"
++CONFIG_EXFAT_VIRTUAL_XATTR_SELINUX_LABEL="u:object_r:exfat:s0"
+ CONFIG_EXFAT_SUPPORT_STLOG=y
+ CONFIG_SDFAT_FS=y
+ CONFIG_SDFAT_DELAYED_META_DIRTY=y
+@@ -3424,7 +3424,7 @@ CONFIG_SDFAT_DEFAULT_IOCHARSET="utf8"
+ # CONFIG_SDFAT_CHECK_RO_ATTR is not set
+ CONFIG_SDFAT_ALIGNED_MPAGE_WRITE=y
+ CONFIG_SDFAT_VIRTUAL_XATTR=y
+-CONFIG_SDFAT_VIRTUAL_XATTR_SELINUX_LABEL="u:object_r:sdcard_external:s0"
++CONFIG_SDFAT_VIRTUAL_XATTR_SELINUX_LABEL="u:object_r:vfat:s0"
+ CONFIG_SDFAT_SUPPORT_STLOG=y
+ CONFIG_SDFAT_DEBUG=y
+ # CONFIG_SDFAT_DBG_IOCTL is not set
+diff --git a/drivers/misc/mediatek/accdet/mt6735/accdet.c b/drivers/misc/mediatek/accdet/mt6735/accdet.c
+index aaccfeb8..8661360c 100644
+--- a/drivers/misc/mediatek/accdet/mt6735/accdet.c
++++ b/drivers/misc/mediatek/accdet/mt6735/accdet.c
+@@ -69,7 +69,7 @@ static int dump_register(void);
+ static int button_press_debounce = 0x400;
+ int cur_key = 0;
+ struct head_dts_data accdet_dts_data;
+-s8 accdet_auxadc_offset;
++int accdet_auxadc_offset;
+ int accdet_irq;
+ unsigned int gpiopin, headsetdebounce;
+ unsigned int accdet_eint_type = IRQ_TYPE_LEVEL_LOW;/* default low_level trigger */
+@@ -87,6 +87,15 @@ static int pre_status;
+ static int pre_state_swctrl;
+ static int accdet_status = PLUG_OUT;
+ static int cable_type = NO_DEVICE;
++/*
++ * The audio HAL has no headset_output mixer path: a WIRED_HEADSET report
++ * falls back to the speaker. Report every wired connection as headphone
++ * (HEADSET_NO_MIC) so audio routes to the jack.
++ */
++static inline int accdet_report_cable(int type)
++{
++	return (type == HEADSET_MIC) ? HEADSET_NO_MIC : type;
++}
+ #ifdef CONFIG_ACCDET_PIN_RECOGNIZATION
+ /*add for new feature PIN recognition*/
+ static int cable_pin_recognition;
+@@ -299,7 +308,7 @@ static inline void headset_plug_out(void)
+ #if defined(CONFIG_SEC_JACK_SYSFS)
+ 	earjack_priv.jack.jack_det = cable_type;
+ #endif
+-	switch_set_state((struct switch_dev *)&accdet_data, cable_type);
++	switch_set_state((struct switch_dev *)&accdet_data, accdet_report_cable(cable_type));
+ 	ACCDET_DEBUG(" [accdet] set state in cable_type = NO_DEVICE\n");
+ 
+ }
+@@ -542,7 +551,7 @@ static void accdet_eint_work_callback(struct work_struct *work)
+ #if defined(CONFIG_SEC_JACK_SYSFS)
+ 		earjack_priv.jack.jack_det = cable_type;
+ #endif
+-		switch_set_state((struct switch_dev *)&accdet_data, cable_type);/* report plug-state */
++		switch_set_state((struct switch_dev *)&accdet_data, accdet_report_cable(cable_type));/* report plug-state */
+ 		ACCDET_INFO("[Accdet]report headset state[%d]=%d\n", accdet_status, cable_type);
+ #endif
+ 		/*enable ACCDET unit*/
+@@ -1286,7 +1295,7 @@ static void accdet_work_callback(struct work_struct *work)
+ #if defined(CONFIG_SEC_JACK_SYSFS)
+ 		earjack_priv.jack.jack_det = cable_type;
+ #endif
+-		switch_set_state((struct switch_dev *)&accdet_data, cable_type);
++		switch_set_state((struct switch_dev *)&accdet_data, accdet_report_cable(cable_type));
+ 	} else
+ 		ACCDET_DEBUG("[Accdet] Headset has plugged out don't set accdet state\n");
+ 	mutex_unlock(&accdet_eint_irq_sync_mutex);
+@@ -1357,12 +1366,29 @@ void accdet_get_dts_data(void)
+ }
+ void accdet_pmic_Read_Efuse_HPOffset(void)
+ {
+-	s16 efusevalue;
+-
+-	efusevalue = (s16) pmic_Read_Efuse_HPOffset(0x10);
+-	accdet_auxadc_offset = (efusevalue >> 8) & 0xFF;
+-	accdet_auxadc_offset = (accdet_auxadc_offset / 2);
++	unsigned int efusevalue = 0;
++	unsigned int efusech4value = 0;
++	int  adc_ch4_efuse_oe = 0;
++	
++
++	efusevalue =  pmic_Read_Efuse_HPOffset(0x10);
++	accdet_auxadc_offset = (int)((efusevalue >> 8) & 0xFF);
++	if (accdet_auxadc_offset > 128)/* modify to solve the sign data issue */
++		accdet_auxadc_offset -= 256;
++	/* accdet_auxadc_offset = (accdet_auxadc_offset / 2); */
+ 	ACCDET_INFO(" efusevalue = 0x%x, accdet_auxadc_offset = %d\n", efusevalue, accdet_auxadc_offset);
++
++	/* read auxadc efuse ADC_CH4_OE offset of 0x0EDC for workaround Titan efuse-line leakage */
++	efusech4value = pmic_pwrap_read(0x0EDC);
++	adc_ch4_efuse_oe = (int)(efusech4value & 0x07FF);
++	if (adc_ch4_efuse_oe > 1024) {
++		adc_ch4_efuse_oe = (2 * 1800 * (adc_ch4_efuse_oe - 2048)) / 32768;
++	} else {
++		adc_ch4_efuse_oe = (2 * 1800 * adc_ch4_efuse_oe) / 32768;
++	}
++	accdet_auxadc_offset  += adc_ch4_efuse_oe;/* update the offset */
++	accdet_auxadc_offset  = (accdet_auxadc_offset /2) ;
++	ACCDET_INFO("ch4_oe[0x0EDC]=0x%x,ch4_vol=%d mv, auxadc_offset=%d mv\n", efusech4value, adc_ch4_efuse_oe, accdet_auxadc_offset);
+ }
+ 
+ static inline void accdet_init(void)
+@@ -1483,12 +1509,14 @@ static int dump_register(void)
+ 	int i = 0;
+ 
+ 	for (i = ACCDET_RSV; i <= ACCDET_RSV_CON1; i += 2)
+-		ACCDET_DEBUG(" ACCDET_BASE + %x=%x\n", i, pmic_pwrap_read(ACCDET_BASE + i));
+-
+-	ACCDET_DEBUG(" TOP_RST_ACCDET(0x%x) =%x\n", TOP_RST_ACCDET, pmic_pwrap_read(TOP_RST_ACCDET));
+-	ACCDET_DEBUG(" INT_CON_ACCDET(0x%x) =%x\n", INT_CON_ACCDET, pmic_pwrap_read(INT_CON_ACCDET));
+-	ACCDET_DEBUG(" TOP_CKPDN(0x%x) =%x\n", TOP_CKPDN, pmic_pwrap_read(TOP_CKPDN));
+-	ACCDET_DEBUG(" ACCDET_ADC_REG(0x%x) =%x\n", ACCDET_ADC_REG, pmic_pwrap_read(ACCDET_ADC_REG));
++		ACCDET_DEBUG(" ACCDET_BASE + 0x%x= 0x%x\n", i, pmic_pwrap_read(ACCDET_BASE + i));
++
++	ACCDET_DEBUG(" TOP_RST_ACCDET(0x%x) = 0x%x\n", TOP_RST_ACCDET, pmic_pwrap_read(TOP_RST_ACCDET));
++	ACCDET_DEBUG(" INT_CON_ACCDET(0x%x) = 0x%x\n", INT_CON_ACCDET, pmic_pwrap_read(INT_CON_ACCDET));
++	ACCDET_DEBUG(" TOP_CKPDN(0x%x) = 0x%x\n", TOP_CKPDN, pmic_pwrap_read(TOP_CKPDN));
++	ACCDET_DEBUG(" ACCDET_ADC_REG(0x%x) = 0x%x\n", ACCDET_ADC_REG, pmic_pwrap_read(ACCDET_ADC_REG));
++	ACCDET_DEBUG(" EFUSE_HPOFFSET(-0x10-) = 0x%x\n", pmic_Read_Efuse_HPOffset(0x10));
++	ACCDET_DEBUG(" CH4_EFUSE_OE(0x0EDC) = 0x%x\n", pmic_pwrap_read(0x0EDC));
+ #ifdef CONFIG_ACCDET_PIN_SWAP
+ 	/*ACCDET_DEBUG(" 0x00004000 =%x\n",pmic_pwrap_read(0x00004000));*/
+ 	/*VRF28 power for PIN swap feature*/
+@@ -1523,6 +1551,14 @@ static int cat_register(char *buf)
+ 	sprintf(buf_temp, "ACCDET_ADC_REG[0x%x]=0x%x\n", ACCDET_ADC_REG, pmic_pwrap_read(ACCDET_ADC_REG));
+ 	strncat(buf, buf_temp, strlen(buf_temp));
+ 
++	sprintf(buf_temp, "ACCDET_AUXADCADC_REG[0x%x]=0x%x\n", ACCDET_AUXADC_REG, pmic_pwrap_read(ACCDET_AUXADC_REG));
++	strncat(buf, buf_temp, strlen(buf_temp));
++
++	sprintf(buf_temp, "EFUSE_HPOFFSET(-0x10-) = 0x%x=0x%x\n", ACCDET_ADC_REG, pmic_Read_Efuse_HPOffset(0x10));
++	strncat(buf, buf_temp, strlen(buf_temp));
++	sprintf(buf_temp, "CH4_EFUSE_OE(0x0EDC) = 0x%x\n", pmic_pwrap_read(0x0EDC));
++	strncat(buf, buf_temp, strlen(buf_temp));
++
+ 	return 0;
+ }
+ 
+@@ -2024,7 +2060,7 @@ void mt_accdet_pm_restore_noirq(void)
+ #if defined(CONFIG_SEC_JACK_SYSFS)
+ 	earjack_priv.jack.jack_det = cable_type;
+ #endif
+-	switch_set_state((struct switch_dev *)&accdet_data, cable_type);
++	switch_set_state((struct switch_dev *)&accdet_data, accdet_report_cable(cable_type));
+ 
+ 	if (cable_type == NO_DEVICE) {
+ #ifdef CONFIG_ACCDET_PIN_RECOGNIZATION
+diff --git a/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.c b/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.c
+index 446a2360..115f708b 100644
+--- a/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.c
++++ b/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.c
+@@ -726,10 +726,11 @@ static struct mt_cpu_freq_info opp_tbl_e1_0[] = {
+ 	OP(CPU_DVFS_FREQ8, 95000),
+ };
+ 
+-/* CPU LEVEL 1, 1.3GHz segment */
++/* CPU LEVEL 1, 1.45GHz segment */
+ static struct mt_cpu_freq_info opp_tbl_e1_1[] = {
+-	OP(CPU_DVFS_FREQ1, 125000),
+-	OP(CPU_DVFS_FREQ2, 123125),
++	OP(CPU_DVFS_FREQ0_1, 125000),
++	OP(CPU_DVFS_FREQ1, 123125),
++	OP(CPU_DVFS_FREQ2, 121250),
+ 	OP(CPU_DVFS_FREQ3_1, 120000),
+ 	OP(CPU_DVFS_FREQ4, 115000),
+ 	OP(CPU_DVFS_FREQ5, 110000),
+@@ -834,25 +835,25 @@ static struct mt_cpu_freq_info opp_tbl_e1_2[] = {
+ 	OP(CPU_DVFS_FREQ8, 95000),
+ };
+ 
+-/* CPU LEVEL 3, 1.5GHz segment */
++/* CPU LEVEL 3, 1.45GHz segment */
+ static struct mt_cpu_freq_info opp_tbl_e1_3[] = {
+ #ifdef CONFIG_MTK_TC10_FEATURE
+-	OP(CPU_DVFS_FREQ0,  114000),
+-	OP(CPU_DVFS_FREQ1,  111500),
+-	OP(CPU_DVFS_FREQ3,  109500),
+-	OP(CPU_DVFS_FREQ4,  107000),
+-	OP(CPU_DVFS_FREQ5,  104500),
+-	OP(CPU_DVFS_FREQ5_1p1, 102000),
+-	OP(CPU_DVFS_FREQ6,  97500),
++	OP(CPU_DVFS_FREQ0_1, 125000),
++	OP(CPU_DVFS_FREQ1,  123125),
++	OP(CPU_DVFS_FREQ3,  120625),
++	OP(CPU_DVFS_FREQ4,  115000),
++	OP(CPU_DVFS_FREQ5,  110000),
++	OP(CPU_DVFS_FREQ5_1p1, 107500),
++	OP(CPU_DVFS_FREQ6,  105000),
+ 	OP(CPU_DVFS_FREQ8,  95000),
+ #else
+-	OP(CPU_DVFS_FREQ0,  114000),
+-	OP(CPU_DVFS_FREQ1,  111500),
+-	OP(CPU_DVFS_FREQ3,  109500),
+-	OP(CPU_DVFS_FREQ4,  107000),
+-	OP(CPU_DVFS_FREQ5,  104500),
+-	OP(CPU_DVFS_FREQ6,  102000),
+-	OP(CPU_DVFS_FREQ7,  97500),
++	OP(CPU_DVFS_FREQ0_1,125000),
++	OP(CPU_DVFS_FREQ1,  123125),
++	OP(CPU_DVFS_FREQ3,  120625),
++	OP(CPU_DVFS_FREQ4,  115000),
++	OP(CPU_DVFS_FREQ5,  110000),
++	OP(CPU_DVFS_FREQ6,  105000),
++	OP(CPU_DVFS_FREQ7,  100000),
+ 	OP(CPU_DVFS_FREQ8,  95000),
+ #endif
+ };
+@@ -1072,7 +1073,7 @@ static unsigned int _mt_cpufreq_get_cpu_level(void)
+ 		case 0x41:
+ 		case 0x42:
+ 		case 0x43:
+-			return CPU_LEVEL_3;	/* 37T: 1.45G */
++			return CPU_LEVEL_1;	/* 37T: 1.45G */
+ 		case 0x49:
+ 			return CPU_LEVEL_4;	/* 37M: 1.1G */
+ 		case 0x4A:
+diff --git a/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.h b/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.h
+index 733c9648..948629a1 100644
+--- a/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.h
++++ b/drivers/misc/mediatek/base/power/mt6735/mt_cpufreq.h
+@@ -34,7 +34,6 @@ extern "C" {
+ #endif
+ 
+ #if 0
+-#define CONFIG_CPU_DVFS_PERFORMANCE_TEST     1       /* fix at max freq for perf test */
+ #define CONFIG_CPU_DVFS_FFTT_TEST            1       /* FF TT SS volt test */
+ #endif
+ 
+diff --git a/drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/wmt_plat_alps.c b/drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/wmt_plat_alps.c
+index 9a0d680f..83208b1d 100644
+--- a/drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/wmt_plat_alps.c
++++ b/drivers/misc/mediatek/connectivity/common/conn_soc/mt6735/wmt_plat_alps.c
+@@ -305,6 +305,8 @@ static UINT32 wmt_plat_soc_co_clock_flag_set(UINT32 flag)
+ 	return 0;
+ }
+ 
++static int g_wmt_plat_inited = 0;
++
+ INT32 wmt_plat_init(UINT32 co_clock_type)
+ {
+ 	CMB_STUB_CB stub_cb;
+@@ -339,6 +341,7 @@ INT32 wmt_plat_init(UINT32 co_clock_type)
+ 	iret += mtk_wcn_consys_hw_init();
+ 
+ 	spin_lock_init(&gbgfIrqBle.lock);
++	g_wmt_plat_inited = 1;
+ 	WMT_PLAT_DBG_FUNC("WMT-PLAT: ALPS platform init (%d)\n", iret);
+ 
+ 	return 0;
+@@ -348,6 +351,13 @@ EXPORT_SYMBOL(wmt_plat_init);
+ INT32 wmt_plat_deinit(VOID)
+ {
+ 	INT32 iret = 0;
++
++	if (!g_wmt_plat_inited) {
++		WMT_PLAT_DBG_FUNC("WMT-PLAT: wmt_plat_deinit skipped (not initialized)\n");
++		return 0;
++	}
++	g_wmt_plat_inited = 0;
++
+ 	/* 2. unreg to cmb_stub */
+ 	iret = mtk_wcn_cmb_stub_unreg();
+ 
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen2/common/wlan_lib.c b/drivers/misc/mediatek/connectivity/wlan/gen2/common/wlan_lib.c
+index bca59ae1..95db0793 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen2/common/wlan_lib.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen2/common/wlan_lib.c
+@@ -5181,163 +5181,11 @@ P_BSS_DESC_T wlanGetTargetBssDescByNetwork(IN P_ADAPTER_T prAdapter, IN ENUM_NET
+ /*----------------------------------------------------------------------------*/
+ WLAN_STATUS wlanCheckSystemConfiguration(IN P_ADAPTER_T prAdapter)
+ {
+-#if (CFG_NVRAM_EXISTENCE_CHECK == 1) || (CFG_SW_NVRAM_VERSION_CHECK == 1)
+-	const UINT_8 aucZeroMacAddr[] = NULL_MAC_ADDR;
+-	const UINT_8 aucBCAddr[] = BC_MAC_ADDR;
+-	BOOLEAN fgIsConfExist = TRUE;
+-	BOOLEAN fgGenErrMsg = FALSE;
+-	P_REG_INFO_T prRegInfo = NULL;
+-	P_WLAN_BEACON_FRAME_T prBeacon = NULL;
+-	P_IE_SSID_T prSsid = NULL;
+-	UINT_32 u4ErrCode = 0;
+-	UINT_8 aucErrMsg[32];
+-	PARAM_SSID_T rSsid;
+-	PARAM_802_11_CONFIG_T rConfiguration;
+-	PARAM_RATES_EX rSupportedRates;
+-#endif
+-
+ 	DEBUGFUNC("wlanCheckSystemConfiguration");
+ 
+ 	ASSERT(prAdapter);
+ 
+-#if (CFG_NVRAM_EXISTENCE_CHECK == 1)
+-	if (kalIsConfigurationExist(prAdapter->prGlueInfo) == FALSE) {
+-		fgIsConfExist = FALSE;
+-		fgGenErrMsg = TRUE;
+-	}
+-#endif
+-
+-#if (CFG_SW_NVRAM_VERSION_CHECK == 1)
+-	prRegInfo = kalGetConfiguration(prAdapter->prGlueInfo);
+-
+-	if (fgIsConfExist == TRUE && (CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part1CfgPeerVersion
+-					|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part2CfgPeerVersion
+-					|| prAdapter->rVerInfo.u2Part1CfgOwnVersion <= CFG_DRV_PEER_VERSION
+-					|| prAdapter->rVerInfo.u2Part2CfgOwnVersion <= CFG_DRV_PEER_VERSION /* NVRAM */
+-					|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2FwPeerVersion
+-					|| prAdapter->rVerInfo.u2FwOwnVersion <= CFG_DRV_PEER_VERSION
+-#if CFG_SUPPORT_PWR_LIMIT_COUNTRY
+-					|| prAdapter->fgIsPowerLimitTableValid == FALSE
+-#endif
+-					|| (prAdapter->fgIsEmbbededMacAddrValid == FALSE &&
+-					  (IS_BMCAST_MAC_ADDR(prRegInfo->aucMacAddr)
+-					   || EQUAL_MAC_ADDR(aucZeroMacAddr, prRegInfo->aucMacAddr)))
+-					|| prRegInfo->ucTxPwrValid == 0))
+-		fgGenErrMsg = TRUE;
+-#endif
+-
+-	if (fgGenErrMsg == TRUE) {
+-		prBeacon = cnmMemAlloc(prAdapter, RAM_TYPE_BUF, sizeof(WLAN_BEACON_FRAME_T) + sizeof(IE_SSID_T));
+-		if (!prBeacon) {
+-			ASSERT(FALSE);
+-			return WLAN_STATUS_FAILURE;
+-		}
+-
+-		/* initialization */
+-		kalMemZero(prBeacon, sizeof(WLAN_BEACON_FRAME_T) + sizeof(IE_SSID_T));
+-
+-		/* prBeacon initialization */
+-		prBeacon->u2FrameCtrl = MAC_FRAME_BEACON;
+-		COPY_MAC_ADDR(prBeacon->aucDestAddr, aucBCAddr);
+-		COPY_MAC_ADDR(prBeacon->aucSrcAddr, aucZeroMacAddr);
+-		COPY_MAC_ADDR(prBeacon->aucBSSID, aucZeroMacAddr);
+-		prBeacon->u2BeaconInterval = 100;
+-		prBeacon->u2CapInfo = CAP_INFO_ESS;
+-
+-		/* prSSID initialization */
+-		prSsid = (P_IE_SSID_T) (&prBeacon->aucInfoElem[0]);
+-		prSsid->ucId = ELEM_ID_SSID;
+-
+-		/* rConfiguration initialization */
+-		rConfiguration.u4Length = sizeof(PARAM_802_11_CONFIG_T);
+-		rConfiguration.u4BeaconPeriod = 100;
+-		rConfiguration.u4ATIMWindow = 1;
+-		rConfiguration.u4DSConfig = 2412;
+-		rConfiguration.rFHConfig.u4Length = sizeof(PARAM_802_11_CONFIG_FH_T);
+-
+-		/* rSupportedRates initialization */
+-		kalMemZero(rSupportedRates, sizeof(PARAM_RATES_EX));
+-	}
+-#if (CFG_NVRAM_EXISTENCE_CHECK == 1)
+-#define NVRAM_ERR_MSG "NVRAM WARNING: Err = 0x01"
+-	if ((kalIsConfigurationExist(prAdapter->prGlueInfo) == FALSE) && (prBeacon) && (prSsid)) {
+-		COPY_SSID(prSsid->aucSSID, prSsid->ucLength, NVRAM_ERR_MSG, strlen(NVRAM_ERR_MSG));
+-
+-		kalIndicateBssInfo(prAdapter->prGlueInfo,
+-				   (PUINT_8) prBeacon,
+-				   OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem) + OFFSET_OF(IE_SSID_T,
+-											   aucSSID) + prSsid->ucLength,
+-				   1, 0);
+-		COPY_SSID(rSsid.aucSsid, rSsid.u4SsidLen, NVRAM_ERR_MSG, strlen(NVRAM_ERR_MSG));
+-		nicAddScanResult(prAdapter,
+-				 prBeacon->aucBSSID,
+-				 &rSsid,
+-				 0,
+-				 0,
+-				 PARAM_NETWORK_TYPE_FH,
+-				 &rConfiguration,
+-				 NET_TYPE_INFRA,
+-				 rSupportedRates,
+-				 OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem) + OFFSET_OF(IE_SSID_T,
+-											 aucSSID) + prSsid->ucLength -
+-				 WLAN_MAC_MGMT_HEADER_LEN, (PUINT_8) ((ULONG) (prBeacon) + WLAN_MAC_MGMT_HEADER_LEN));
+-	}
+-#endif
+-
+-#if (CFG_SW_NVRAM_VERSION_CHECK == 1)
+-#define VER_ERR_MSG     "NVRAM WARNING: Err = 0x%02X"
+-	if ((fgIsConfExist == TRUE) && (prBeacon) && (prSsid)) {
+-		if ((CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part1CfgPeerVersion
+-			|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part2CfgPeerVersion
+-			|| prAdapter->rVerInfo.u2Part1CfgOwnVersion <= CFG_DRV_PEER_VERSION
+-			|| prAdapter->rVerInfo.u2Part2CfgOwnVersion <= CFG_DRV_PEER_VERSION	/* NVRAM */
+-			|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2FwPeerVersion
+-			|| prAdapter->rVerInfo.u2FwOwnVersion <= CFG_DRV_PEER_VERSION))
+-			u4ErrCode |= NVRAM_ERROR_VERSION_MISMATCH;
+-
+-		if (prRegInfo->ucTxPwrValid == 0)
+-			u4ErrCode |= NVRAM_ERROR_INVALID_TXPWR;
+-
+-		if (prAdapter->fgIsEmbbededMacAddrValid == FALSE && (IS_BMCAST_MAC_ADDR(prRegInfo->aucMacAddr)
+-								     || EQUAL_MAC_ADDR(aucZeroMacAddr,
+-										       prRegInfo->aucMacAddr)))
+-			u4ErrCode |= NVRAM_ERROR_INVALID_MAC_ADDR;
+-
+-#if CFG_SUPPORT_PWR_LIMIT_COUNTRY
+-		if (prAdapter->fgIsPowerLimitTableValid == FALSE)
+-			u4ErrCode |= NVRAM_POWER_LIMIT_TABLE_INVALID;
+-#endif
+-		if (u4ErrCode != 0) {
+-			sprintf(aucErrMsg, VER_ERR_MSG, (unsigned int)u4ErrCode);
+-			COPY_SSID(prSsid->aucSSID, prSsid->ucLength, aucErrMsg, strlen(aucErrMsg));
+-
+-			kalIndicateBssInfo(prAdapter->prGlueInfo,
+-					   (PUINT_8) prBeacon,
+-					   OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem) + OFFSET_OF(IE_SSID_T,
+-												   aucSSID) +
+-					   prSsid->ucLength, 1, 0);
+-
+-			COPY_SSID(rSsid.aucSsid, rSsid.u4SsidLen, NVRAM_ERR_MSG, strlen(NVRAM_ERR_MSG));
+-			nicAddScanResult(prAdapter,
+-					 prBeacon->aucBSSID,
+-					 &rSsid,
+-					 0,
+-					 0,
+-					 PARAM_NETWORK_TYPE_FH,
+-					 &rConfiguration,
+-					 NET_TYPE_INFRA,
+-					 rSupportedRates,
+-					 OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem) + OFFSET_OF(IE_SSID_T,
+-												 aucSSID) +
+-					 prSsid->ucLength - WLAN_MAC_MGMT_HEADER_LEN,
+-					 (PUINT_8) ((ULONG) (prBeacon) + WLAN_MAC_MGMT_HEADER_LEN));
+-		}
+-	}
+-#endif
+-
+-	if (fgGenErrMsg == TRUE)
+-		cnmMemFree(prAdapter, prBeacon);
+-
++	/* Suppress fake "NVRAM WARNING: Err = 0xXX" beacon SSID injection */
+ 	return WLAN_STATUS_SUCCESS;
+ }
+ 
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen3/common/wlan_lib.c b/drivers/misc/mediatek/connectivity/wlan/gen3/common/wlan_lib.c
+index 0bf35b2f..45737f6f 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen3/common/wlan_lib.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen3/common/wlan_lib.c
+@@ -5414,166 +5414,11 @@ UINT_8 wlanGetChannelNumberByNetwork(IN P_ADAPTER_T prAdapter, IN UINT_8 ucBssIn
+ /*----------------------------------------------------------------------------*/
+ WLAN_STATUS wlanCheckSystemConfiguration(IN P_ADAPTER_T prAdapter)
+ {
+-#if (CFG_NVRAM_EXISTENCE_CHECK == 1) || (CFG_SW_NVRAM_VERSION_CHECK == 1)
+-	const UINT_8 aucZeroMacAddr[] = NULL_MAC_ADDR;
+-	const UINT_8 aucBCAddr[] = BC_MAC_ADDR;
+-	BOOLEAN fgIsConfExist = TRUE;
+-	BOOLEAN fgGenErrMsg = FALSE;
+-	P_REG_INFO_T prRegInfo = NULL;
+-	P_WLAN_BEACON_FRAME_T prBeacon = NULL;
+-	P_IE_SSID_T prSsid = NULL;
+-	UINT_32 u4ErrCode = 0;
+-	UINT_8 aucErrMsg[32];
+-	PARAM_SSID_T rSsid;
+-	PARAM_802_11_CONFIG_T rConfiguration;
+-	PARAM_RATES_EX rSupportedRates;
+-#endif
+-
+ 	DEBUGFUNC("wlanCheckSystemConfiguration");
+ 
+ 	ASSERT(prAdapter);
+ 
+-#if (CFG_NVRAM_EXISTENCE_CHECK == 1)
+-	if (kalIsConfigurationExist(prAdapter->prGlueInfo) == FALSE) {
+-		fgIsConfExist = FALSE;
+-		fgGenErrMsg = TRUE;
+-	}
+-#endif
+-
+-#if (CFG_SW_NVRAM_VERSION_CHECK == 1)
+-	prRegInfo = kalGetConfiguration(prAdapter->prGlueInfo);
+-
+-#if (CFG_SUPPORT_PWR_LIMIT_COUNTRY == 1)
+-	if (fgIsConfExist == TRUE && (CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part1CfgPeerVersion
+-					|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part2CfgPeerVersion
+-					|| prAdapter->rVerInfo.u2Part1CfgOwnVersion < CFG_DRV_PEER_VERSION
+-					|| prAdapter->rVerInfo.u2Part2CfgOwnVersion < CFG_DRV_PEER_VERSION /* NVRAM */
+-					|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2FwPeerVersion
+-					|| prAdapter->rVerInfo.u2FwOwnVersion < CFG_DRV_PEER_VERSION
+-					|| (prAdapter->fgIsEmbbededMacAddrValid == FALSE &&
+-					  (IS_BMCAST_MAC_ADDR(prRegInfo->aucMacAddr)
+-					   || EQUAL_MAC_ADDR(aucZeroMacAddr, prRegInfo->aucMacAddr)))
+-				      || prRegInfo->ucTxPwrValid == 0 || prAdapter->fgIsPowerLimitTableValid == FALSE))
+-		fgGenErrMsg = TRUE;
+-#else
+-	if (fgIsConfExist == TRUE && (CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part1CfgPeerVersion
+-					|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part2CfgPeerVersion
+-					|| prAdapter->rVerInfo.u2Part1CfgOwnVersion < CFG_DRV_PEER_VERSION
+-					|| prAdapter->rVerInfo.u2Part2CfgOwnVersion < CFG_DRV_PEER_VERSION /* NVRAM */
+-					|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2FwPeerVersion
+-					|| prAdapter->rVerInfo.u2FwOwnVersion < CFG_DRV_PEER_VERSION
+-					|| (prAdapter->fgIsEmbbededMacAddrValid == FALSE &&
+-					  (IS_BMCAST_MAC_ADDR(prRegInfo->aucMacAddr)
+-					   || EQUAL_MAC_ADDR(aucZeroMacAddr, prRegInfo->aucMacAddr)))
+-					|| prRegInfo->ucTxPwrValid == 0))
+-		fgGenErrMsg = TRUE;
+-#endif
+-#endif
+-
+-	if (fgGenErrMsg == TRUE) {
+-		prBeacon = cnmMemAlloc(prAdapter, RAM_TYPE_BUF, sizeof(WLAN_BEACON_FRAME_T) + sizeof(IE_SSID_T));
+-
+-		/* initialization */
+-		kalMemZero(prBeacon, sizeof(WLAN_BEACON_FRAME_T) + sizeof(IE_SSID_T));
+-
+-		/* prBeacon initialization */
+-		prBeacon->u2FrameCtrl = MAC_FRAME_BEACON;
+-		COPY_MAC_ADDR(prBeacon->aucDestAddr, aucBCAddr);
+-		COPY_MAC_ADDR(prBeacon->aucSrcAddr, aucZeroMacAddr);
+-		COPY_MAC_ADDR(prBeacon->aucBSSID, aucZeroMacAddr);
+-		prBeacon->u2BeaconInterval = 100;
+-		prBeacon->u2CapInfo = CAP_INFO_ESS;
+-
+-		/* prSSID initialization */
+-		prSsid = (P_IE_SSID_T) (&prBeacon->aucInfoElem[0]);
+-		prSsid->ucId = ELEM_ID_SSID;
+-
+-		/* rConfiguration initialization */
+-		rConfiguration.u4Length = sizeof(PARAM_802_11_CONFIG_T);
+-		rConfiguration.u4BeaconPeriod = 100;
+-		rConfiguration.u4ATIMWindow = 1;
+-		rConfiguration.u4DSConfig = 2412;
+-		rConfiguration.rFHConfig.u4Length = sizeof(PARAM_802_11_CONFIG_FH_T);
+-
+-		/* rSupportedRates initialization */
+-		kalMemZero(rSupportedRates, sizeof(PARAM_RATES_EX));
+-	}
+-#if (CFG_NVRAM_EXISTENCE_CHECK == 1)
+-#define NVRAM_ERR_MSG "NVRAM WARNING: Err = 0x01"
+-	if ((kalIsConfigurationExist(prAdapter->prGlueInfo) == FALSE) && (prSsid)) {
+-		COPY_SSID(prSsid->aucSSID, prSsid->ucLength, NVRAM_ERR_MSG, (UINT_8) (strlen(NVRAM_ERR_MSG)));
+-
+-		kalIndicateBssInfo(prAdapter->prGlueInfo,
+-				   (PUINT_8) prBeacon,
+-				   OFFSET_OF(WLAN_BEACON_FRAME_T,
+-					     aucInfoElem) + OFFSET_OF(IE_SSID_T, aucSSID) + prSsid->ucLength, 1, 0);
+-
+-		COPY_SSID(rSsid.aucSsid, rSsid.u4SsidLen, NVRAM_ERR_MSG, strlen(NVRAM_ERR_MSG));
+-		nicAddScanResult(prAdapter,
+-				 prBeacon->aucBSSID,
+-				 &rSsid,
+-				 0,
+-				 0,
+-				 PARAM_NETWORK_TYPE_FH,
+-				 &rConfiguration,
+-				 NET_TYPE_INFRA,
+-				 rSupportedRates,
+-				 OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem) + OFFSET_OF(IE_SSID_T,
+-											 aucSSID) +
+-				 prSsid->ucLength - WLAN_MAC_MGMT_HEADER_LEN,
+-				 (PUINT_8) ((ULONG) (prBeacon) + WLAN_MAC_MGMT_HEADER_LEN));
+-	}
+-#endif
+-
+-#if (CFG_SW_NVRAM_VERSION_CHECK == 1)
+-#define VER_ERR_MSG     "NVRAM WARNING: Err = 0x%02X"
+-	if (fgIsConfExist == TRUE) {
+-		if ((CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part1CfgPeerVersion
+-			|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2Part2CfgPeerVersion
+-			|| prAdapter->rVerInfo.u2Part1CfgOwnVersion < CFG_DRV_PEER_VERSION
+-			|| prAdapter->rVerInfo.u2Part2CfgOwnVersion < CFG_DRV_PEER_VERSION	/* NVRAM */
+-			|| CFG_DRV_OWN_VERSION < prAdapter->rVerInfo.u2FwPeerVersion
+-			|| prAdapter->rVerInfo.u2FwOwnVersion < CFG_DRV_PEER_VERSION))
+-			u4ErrCode |= NVRAM_ERROR_VERSION_MISMATCH;
+-
+-		if (prRegInfo->ucTxPwrValid == 0)
+-			u4ErrCode |= NVRAM_ERROR_INVALID_TXPWR;
+-
+-		if (prAdapter->fgIsEmbbededMacAddrValid == FALSE && (IS_BMCAST_MAC_ADDR(prRegInfo->aucMacAddr)
+-								     || EQUAL_MAC_ADDR(aucZeroMacAddr,
+-										       prRegInfo->aucMacAddr))) {
+-			u4ErrCode |= NVRAM_ERROR_INVALID_MAC_ADDR;
+-		}
+-#if CFG_SUPPORT_PWR_LIMIT_COUNTRY
+-		if (prAdapter->fgIsPowerLimitTableValid == FALSE)
+-			u4ErrCode |= NVRAM_POWER_LIMIT_TABLE_INVALID;
+-#endif
+-		if ((u4ErrCode != 0) && (prSsid)) {
+-			sprintf(aucErrMsg, VER_ERR_MSG, (unsigned int)u4ErrCode);
+-			COPY_SSID(prSsid->aucSSID, prSsid->ucLength, aucErrMsg, (UINT_8) (strlen(aucErrMsg)));
+-
+-			kalIndicateBssInfo(prAdapter->prGlueInfo,
+-					   (PUINT_8) prBeacon,
+-					   OFFSET_OF(WLAN_BEACON_FRAME_T,
+-						     aucInfoElem) + OFFSET_OF(IE_SSID_T,
+-									      aucSSID) + prSsid->ucLength, 1, 0);
+-
+-			COPY_SSID(rSsid.aucSsid, rSsid.u4SsidLen, NVRAM_ERR_MSG, strlen(NVRAM_ERR_MSG));
+-			nicAddScanResult(prAdapter, prBeacon->aucBSSID, &rSsid, 0, 0,
+-					 PARAM_NETWORK_TYPE_FH, &rConfiguration, NET_TYPE_INFRA,
+-					 rSupportedRates, OFFSET_OF(WLAN_BEACON_FRAME_T,
+-								    aucInfoElem) +
+-					 OFFSET_OF(IE_SSID_T,
+-						   aucSSID) + prSsid->ucLength -
+-					 WLAN_MAC_MGMT_HEADER_LEN,
+-					 (PUINT_8) ((ULONG) (prBeacon) + WLAN_MAC_MGMT_HEADER_LEN));
+-		}
+-	}
+-#endif
+-
+-	if (fgGenErrMsg == TRUE)
+-		cnmMemFree(prAdapter, prBeacon);
+-
++	/* Suppress fake "NVRAM WARNING: Err = 0xXX" beacon SSID injection */
+ 	return WLAN_STATUS_SUCCESS;
+ }
+ 
+diff --git a/drivers/misc/mediatek/power/mt6735/pmic.c b/drivers/misc/mediatek/power/mt6735/pmic.c
+index 28ef0f43..cf820103 100644
+--- a/drivers/misc/mediatek/power/mt6735/pmic.c
++++ b/drivers/misc/mediatek/power/mt6735/pmic.c
+@@ -3502,7 +3502,14 @@ static int pmic_thread_kthread(void *x)
+ 
+ 		pmic_int_handler();
+ 
+-		pmic_wrap_eint_clr(0x0);
++		/* clear all group flags: groups 1-3 were never cleared and their
++		 * latched flags re-fire the EINT in a ~2/s wake storm */
++		{
++			int grp;
++
++			for (grp = 0; grp < 4; grp++)
++				pmic_wrap_eint_clr(grp);
++		}
+ 		/*PMICLOG("[PMIC_INT] pmic_wrap_eint_clr(0x0);\n"); */
+ 
+ 		for (i = 0; i < ARRAY_SIZE(interrupts); i++) {
+diff --git a/fs/namespace.c b/fs/namespace.c
+index 80f5e390..50f8d502 100644
+--- a/fs/namespace.c
++++ b/fs/namespace.c
+@@ -999,8 +999,16 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+ 	list_add_tail(&mnt->mnt_instance, &sb->s_mounts);
+ 	unlock_mount_hash();
+ 
+-	if (((flag & CL_SLAVE) && !IS_MNT_SLAVE(old)) ||
+-	    ((flag & CL_SHARED_TO_SLAVE) && IS_MNT_SHARED(old))) {
++	if (flag & CL_SLAVE) {
++		if (old->mnt_group_id) {
++			list_add(&mnt->mnt_slave, &old->mnt_slave_list);
++			mnt->mnt_master = old;
++		} else if (IS_MNT_SLAVE(old)) {
++			list_add(&mnt->mnt_slave, &old->mnt_slave);
++			mnt->mnt_master = old->mnt_master;
++		}
++		CLEAR_MNT_SHARED(mnt);
++	} else if ((flag & CL_SHARED_TO_SLAVE) && IS_MNT_SHARED(old)) {
+ 		list_add(&mnt->mnt_slave, &old->mnt_slave_list);
+ 		mnt->mnt_master = old;
+ 		CLEAR_MNT_SHARED(mnt);
+@@ -1010,6 +1018,8 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+ 		if (IS_MNT_SLAVE(old))
+ 			list_add(&mnt->mnt_slave, &old->mnt_slave);
+ 		mnt->mnt_master = old->mnt_master;
++	} else {
++		CLEAR_MNT_SHARED(mnt);
+ 	}
+ 	if (flag & CL_MAKE_SHARED)
+ 		set_mnt_shared(mnt);
+diff --git a/fs/pnode.c b/fs/pnode.c
+index c35d03d4..85ed04f0 100644
+--- a/fs/pnode.c
++++ b/fs/pnode.c
+@@ -229,7 +229,7 @@ static int propagate_one(struct mount *m)
+ 		}
+ 		do {
+ 			struct mount *parent = last_source->mnt_parent;
+-			if (last_source == first_source)
++			if (last_source == first_source || peers(last_source, first_source))
+ 				break;
+ 			done = parent->mnt_master == p;
+ 			if (done && peers(n, parent))
+diff --git a/sound/soc/mediatek/mt_soc_audio_v3/mt_soc_codec_63xx.c b/sound/soc/mediatek/mt_soc_audio_v3/mt_soc_codec_63xx.c
+index 8afac2c7..a2b090bc 100644
+--- a/sound/soc/mediatek/mt_soc_audio_v3/mt_soc_codec_63xx.c
++++ b/sound/soc/mediatek/mt_soc_audio_v3/mt_soc_codec_63xx.c
+@@ -2133,8 +2133,37 @@ static int Speaker_Amp_Get(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_va
+ 	return 0;
+ }
+ 
++extern int accdet_get_cable_type(void);
++
++/*
++ * The audio HAL applies the speaker route for every wired output device
++ * (it has no headset_output path), which leaves a wired headset silent.
++ * While the accdet reports a cable in the jack, translate speaker amp
++ * requests into headphone amp requests so audio is heard on the
++ * wired headset.
++ */
+ static int Speaker_Amp_Set(struct snd_kcontrol *kcontrol, struct snd_ctl_elem_value *ucontrol)
+ {
++	int request = ucontrol->value.integer.value[0];
++
++	pr_warn("%s() value = %ld\n ", __func__, ucontrol->value.integer.value[0]);
++
++	if (accdet_get_cable_type() != 0 /* NO_DEVICE */) {
++		struct snd_ctl_elem_value u;
++
++		memset(&u, 0, sizeof(u));
++		if (request
++		    && mCodec_data->mAudio_Ana_DevicePower[AUDIO_ANALOG_DEVICE_OUT_SPEAKERL]) {
++			mCodec_data->mAudio_Ana_DevicePower[AUDIO_ANALOG_DEVICE_OUT_SPEAKERL] = false;
++			Speaker_Amp_Change(false);
++		}
++		u.value.integer.value[0] = request;
++		Audio_AmpL_Set(kcontrol, &u);
++		Audio_AmpR_Set(kcontrol, &u);
++		return 0;
++	}
++
++
+ 	pr_warn("%s() value = %ld\n ", __func__, ucontrol->value.integer.value[0]);
+ 	if ((ucontrol->value.integer.value[0] == true)
+ 	    && (mCodec_data->mAudio_Ana_DevicePower[AUDIO_ANALOG_DEVICE_OUT_SPEAKERL] == false)) {

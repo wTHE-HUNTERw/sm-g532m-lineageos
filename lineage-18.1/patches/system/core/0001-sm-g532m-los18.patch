@@ -1,0 +1,55 @@
+diff --git a/init/reboot.cpp b/init/reboot.cpp
+index 2db0889..98248e6 100644
+--- a/init/reboot.cpp
++++ b/init/reboot.cpp
+@@ -1000,8 +1000,7 @@ void HandlePowerctlMessage(const std::string& command) {
+                 if (!CommandIsPresent(&boot)) {
+                     strlcpy(boot.command, "boot-recovery", sizeof(boot.command));
+                     if (std::string err; !write_bootloader_message(boot, &err)) {
+-                        LOG(ERROR) << "Failed to set bootloader message: " << err;
+-                        return;
++                        LOG(WARNING) << "Failed to set bootloader message (continuing kernel reboot): " << err;
+                     }
+                 }
+             } else if (reboot_target == "sideload" || reboot_target == "sideload-auto-reboot" ||
+diff --git a/libunwindstack/Maps.cpp b/libunwindstack/Maps.cpp
+index 670d904..8760b04 100644
+--- a/libunwindstack/Maps.cpp
++++ b/libunwindstack/Maps.cpp
+@@ -39,6 +39,8 @@
+ 
+ namespace unwindstack {
+ 
++Maps::~Maps() = default;
++
+ MapInfo* Maps::Find(uint64_t pc) {
+   if (maps_.empty()) {
+     return nullptr;
+diff --git a/libunwindstack/include/unwindstack/Maps.h b/libunwindstack/include/unwindstack/Maps.h
+index e53f367..d9a8143 100644
+--- a/libunwindstack/include/unwindstack/Maps.h
++++ b/libunwindstack/include/unwindstack/Maps.h
+@@ -38,7 +38,7 @@ static constexpr int MAPS_FLAGS_JIT_SYMFILE_MAP = 0x4000;
+ 
+ class Maps {
+  public:
+-  virtual ~Maps() = default;
++  virtual ~Maps();
+ 
+   Maps() = default;
+ 
+diff --git a/libutils/Threads.cpp b/libutils/Threads.cpp
+index 540dcf4..68306d6 100644
+--- a/libutils/Threads.cpp
++++ b/libutils/Threads.cpp
+@@ -677,7 +677,9 @@ status_t Thread::readyToRun()
+ 
+ status_t Thread::run(const char* name, int32_t priority, size_t stack)
+ {
+-    LOG_ALWAYS_FATAL_IF(name == nullptr, "thread name not provided to Thread::run");
++    if (name == nullptr) {
++        name = "Thread";
++    }
+ 
+     Mutex::Autolock _l(mLock);
+ 

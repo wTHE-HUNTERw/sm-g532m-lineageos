@@ -1,0 +1,33 @@
+From: LineageOS G532M Local Build <builder@localhost>
+Subject: [PATCH] CameraSource: Do not report Gralloc metadata in raw YUV mode
+
+When TARGET_HAS_LEGACY_CAMERA_HAL1 is enabled, CAMCORDER_GRALLOC_SOURCE is
+defined and CameraSource::metaDataStoredInVideoBuffers() unconditionally
+returned kMetadataBufferTypeGrallocSource even when mVideoBufferMode is
+VIDEO_BUFFER_MODE_DATA_CALLBACK_YUV (raw YUV frames). This caused
+SoftVideoEncoderOMXComponent / SoftAVCEnc to misinterpret raw YUV pixels
+as Gralloc metadata handles and abort recording with:
+  Unsupported metadata type / Error in extractGraphicBuffer
+
+Only return kMetadataBufferTypeGrallocSource when not in raw YUV callback mode.
+---
+ media/libstagefright/CameraSource.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/media/libstagefright/CameraSource.cpp b/media/libstagefright/CameraSource.cpp
+index b51a7b8..7c1a9f2 100644
+--- a/media/libstagefright/CameraSource.cpp
++++ b/media/libstagefright/CameraSource.cpp
+@@ -1291,7 +1291,9 @@ MetadataBufferType CameraSource::metaDataStoredInVideoBuffers() const {
+     ALOGV("metaDataStoredInVideoBuffers");
+ 
+ #ifdef CAMCORDER_GRALLOC_SOURCE
+-    return kMetadataBufferTypeGrallocSource;
++    if (mVideoBufferMode != hardware::ICamera::VIDEO_BUFFER_MODE_DATA_CALLBACK_YUV) {
++        return kMetadataBufferTypeGrallocSource;
++    }
+ #endif
+ 
+     // Output buffers will contain metadata if camera sends us buffer in metadata mode or via
+-- 
+2.17.1

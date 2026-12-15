@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!--
+    LineageOS 18.1 (Android 11 Go) - Samsung Galaxy Grand Prime+ / J2 Prime (SM-G532M)
+    Para usar tus propios forks en GitHub, cambia remote="github" y el prefijo del usuario.
+  -->
+
+  <!-- Device tree, Kernel 3.18 y Vendor blobs -->
+  <project name="almondnguyen/android_device_samsung_grandppltedx"
+           path="device/samsung/grandppltedx"
+           remote="github"
+           revision="lineage-18.1" />
+
+  <project name="almondnguyen/android_kernel_samsung_grandppltedx"
+           path="kernel/samsung/grandppltedx"
+           remote="github"
+           revision="lineage-18.1" />
+
+  <project name="almondnguyen/android_vendor_samsung_grandppltedx"
+           path="vendor/samsung/grandppltedx"
+           remote="github"
+           revision="lineage-18.1" />
+
+  <!-- Samsung hardware common (mkbootimg SEANDROIDENFORCE, HIDL Light, macloader) -->
+  <project name="LineageOS/android_hardware_samsung"
+           path="hardware/samsung"
+           remote="github"
+           revision="lineage-18.1" />
+</manifest>

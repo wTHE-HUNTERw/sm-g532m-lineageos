@@ -1,0 +1,114 @@
+diff --git a/core/jni/fd_utils.cpp b/core/jni/fd_utils.cpp
+index 49d75dc3..5a9779bc 100644
+--- a/core/jni/fd_utils.cpp
++++ b/core/jni/fd_utils.cpp
+@@ -56,6 +56,7 @@ static const char* kPathWhitelist[] = {
+         "/dev/urandom",
+         "/dev/ion",
+         "/dev/dri/renderD129", // Fixes b/31172436
++        "/proc/ged",
+ };
+ 
+ static const char kFdPath[] = "/proc/self/fd";
+diff --git a/graphics/java/android/graphics/Bitmap.java b/graphics/java/android/graphics/Bitmap.java
+index f7877590..72346faf 100644
+--- a/graphics/java/android/graphics/Bitmap.java
++++ b/graphics/java/android/graphics/Bitmap.java
+@@ -2240,7 +2240,11 @@ public final class Bitmap implements Parcelable {
+      */
+     @UnsupportedAppUsage
+     public GraphicBuffer createGraphicBufferHandle() {
+-        return GraphicBuffer.createFromHardwareBuffer(getHardwareBuffer());
++        HardwareBuffer hb = getHardwareBuffer();
++        if (hb == null) {
++            return null;
++        }
++        return GraphicBuffer.createFromHardwareBuffer(hb);
+     }
+ 
+     /**
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+index fca4c08c..5dc0f2ec 100755
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -364,6 +364,7 @@ static jobject Bitmap_copy(JNIEnv* env, jobject, jlong srcHandle,
+                            jint dstConfigHandle, jboolean isMutable) {
+     SkBitmap src;
+     reinterpret_cast<BitmapWrapper*>(srcHandle)->getSkBitmap(&src);
++    /* MTK Mali-T720 MM blob workaround: avoid hardware bitmap copy corruption
+     if (dstConfigHandle == GraphicsJNI::hardwareLegacyBitmapConfig()) {
+         sk_sp<Bitmap> bitmap(Bitmap::allocateHardwareBitmap(src));
+         if (!bitmap.get()) {
+@@ -371,6 +372,7 @@ static jobject Bitmap_copy(JNIEnv* env, jobject, jlong srcHandle,
+         }
+         return createBitmap(env, bitmap.release(), getPremulBitmapCreateFlags(isMutable));
+     }
++    */
+ 
+     SkColorType dstCT = GraphicsJNI::legacyBitmapConfigToColorType(dstConfigHandle);
+     SkBitmap result;
+@@ -1075,8 +1077,10 @@ static jobject Bitmap_wrapHardwareBufferBitmap(JNIEnv* env, jobject, jobject har
+ static jobject Bitmap_getHardwareBuffer(JNIEnv* env, jobject, jlong bitmapPtr) {
+ #ifdef __ANDROID__ // Layoutlib does not support graphic buffer
+     LocalScopedBitmap bitmapHandle(bitmapPtr);
+-    LOG_ALWAYS_FATAL_IF(!bitmapHandle->isHardware(),
+-            "Hardware config is only supported config in Bitmap_getHardwareBuffer");
++    if (!bitmapHandle->isHardware()) {
++        ALOGW("Non-hardware bitmap in Bitmap_getHardwareBuffer; returning NULL");
++        return NULL;
++    }
+ 
+     Bitmap& bitmap = bitmapHandle->bitmap();
+     return AHardwareBuffer_toHardwareBuffer(env, bitmap.hardwareBuffer());
+diff --git a/libs/hwui/jni/BitmapFactory.cpp b/libs/hwui/jni/BitmapFactory.cpp
+index d4e27d81..5769d96c 100644
+--- a/libs/hwui/jni/BitmapFactory.cpp
++++ b/libs/hwui/jni/BitmapFactory.cpp
+@@ -312,6 +312,33 @@ static jobject doDecode(JNIEnv* env, std::unique_ptr<SkStreamRewindable> stream,
+         scaledHeight = static_cast<int>(scaledHeight * scale + 0.5f);
+     }
+ 
++    /* MTK Mali-T720 MM blob workaround: align hardware bitmaps to 32px to prevent skew */
++    const int needsOffset = 32;
++    const int minScaleHandlesize = 16;
++    if (isHardware && scaledWidth >= minScaleHandlesize && scaledHeight >= minScaleHandlesize) {
++        int rx = scaledWidth % needsOffset;
++        int ry = scaledHeight % needsOffset;
++        bool scaleX = false;
++
++        if (rx != 0) {
++            willScale = true;
++            if (rx >= (needsOffset / 2)) {
++                scaleX = true;
++                scaledWidth += (needsOffset - rx);
++            } else {
++                scaledWidth -= rx;
++            }
++        }
++        if (ry != 0) {
++            willScale = true;
++            if (ry >= (needsOffset / 2) || scaleX) {
++                scaledHeight += (needsOffset - ry);
++            } else {
++                scaledHeight -= ry;
++            }
++        }
++    }
++
+     android::Bitmap* reuseBitmap = nullptr;
+     unsigned int existingBufferSize = 0;
+     if (javaBitmap != nullptr) {
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+index ba2127de..41af6c60 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -6524,7 +6524,8 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+                 } catch (RemoteException e) {
+                 }
+ 
+-                if (!Build.isBuildConsistent()) {
++                if (!android.os.SystemProperties.getBoolean("ro.vndk.lite", false)
++                        && !Build.isBuildConsistent()) {
+                     Slog.e(TAG, "Build fingerprint is not consistent, warning user");
+                     mUiHandler.post(() -> {
+                         if (mShowDialogs) {

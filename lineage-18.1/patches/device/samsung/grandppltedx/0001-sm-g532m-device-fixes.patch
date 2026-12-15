@@ -1,0 +1,2536 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index bf0509d..578223c 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -18,9 +18,10 @@ BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
+ # device doesn't have /vendor partition
+ # yet.
+ TARGET_COPY_OUT_VENDOR := system/vendor
++BOARD_ROOT_EXTRA_FOLDERS += efs nvdata protect_f protect_s
+ 
+ # assert
+-TARGET_OTA_ASSERT_DEVICE := grandpplte,grandppltedx
++TARGET_OTA_ASSERT_DEVICE := grandpplte,grandppltedx,grandpplteub,grandpplteser,grandppltedtvvj
+ 
+ # Headers
+ TARGET_SPECIFIC_HEADER_PATH := $(DEVICE_PATH)/include
+@@ -39,7 +40,7 @@ TARGET_NO_BOOTLOADER := true
+ # mt6737t
+ 
+ # Platform
+-#TARGET_INIT_VENDOR_LIB := libinit_grandpplte
++TARGET_INIT_VENDOR_LIB := libinit_grandpplte
+ 
+ ARCH_ARM_HAVE_TLS_REGISTER := true
+ ARCH_ARM_HAVE_VFP := true
+@@ -103,13 +104,15 @@ TARGET_USERIMAGES_USE_F2FS := true
+ 
+ # Kernel
+ BOARD_CUSTOM_BOOTIMG := true
++BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
+ 
+-BOARD_KERNEL_IMAGE_NAME := zImage-dtb
++BOARD_KERNEL_IMAGE_NAME := zImage
++TARGET_PREBUILT_DTB := $(DEVICE_PATH)/dt.img
+ TARGET_KERNEL_SOURCE	:= kernel/samsung/grandppltedx
+ TARGET_KERNEL_CONFIG	:= mt6737t-grandpplte_defconfig
+ 
+ BOARD_KERNEL_CMDLINE	:= bootopt=64S3,32N2,32N2 androidboot.selinux=permissive
+-BOARD_KERNEL_CMDLINE	:= androidboot.fstab_name=fstab.mt6735
++BOARD_KERNEL_CMDLINE	+= androidboot.fstab_suffix=mt6735
+ BOARD_KERNEL_BASE	:= 0x3fffc000
+ BOARD_KERNEL_PAGESIZE	:= 2048
+ BOARD_RAMDISK_OFFSET	:= 0x04004000
+@@ -125,6 +128,7 @@ BOARD_MKBOOTIMG_ARGS := \
+ 	--ramdisk_offset $(BOARD_RAMDISK_OFFSET) \
+ 	--second_offset $(BOARD_SECOND_OFFSET) \
+ 	--tags_offset $(BOARD_TAGS_OFFSET) \
++	--dt $(TARGET_PREBUILT_DTB) \
+ 	--board $(BOARD_NAME)
+ 
+ # Legacy BLOB Support
+@@ -140,7 +144,23 @@ TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/fstab.mt6735
+ 
+ # Move symlinks here
+ TARGET_LD_SHIM_LIBS := \
+-	/system/lib/liblog.so|/system/vendor/lib/libshim_xlog.so
++	/system/lib/liblog.so|/system/lib/libshim_xlog.so \
++	/system/vendor/lib/egl/libGLES_mali.so|/system/vendor/lib/libshim_bionic.so \
++	/system/vendor/lib/egl/libGLES_mali.so|/system/vendor/lib/libshim_region.so \
++	/system/vendor/lib/hw/gralloc.mt6735.so|/system/vendor/lib/libshim_bionic.so \
++	/system/vendor/lib/hw/hwcomposer.mt6735.so|/system/vendor/lib/libshim_region.so \
++	/system/vendor/lib/hw/hwcomposer.mt6735.so|/system/vendor/lib/libshim_hwc.so \
++	/system/vendor/lib/libsec-ril.so|/system/vendor/lib/libshim_bionic.so \
++	/system/vendor/lib/hw/audio.primary.mt6737t.so|/system/vendor/lib/libshim_audio.so \
++	/system/vendor/lib/libcam_utils.so|/system/vendor/lib/libshim_camera.so \
++	/system/vendor/lib/libskia.so|/system/vendor/lib/libshim_icu60.so \
++	/system/vendor/lib/libcam_utils.so|/system/vendor/lib/libshim_bionic.so \
++	/system/vendor/lib/libmmsdkservice.feature.so|/system/vendor/lib/libshim_mmsdk.so \
++	/system/vendor/lib/libmmsdkservice.feature.so|/system/vendor/lib/libshim_region.so \
++	/system/vendor/lib/libmmsdkservice.feature.so|/system/vendor/lib/libshim_camera.so \
++	/system/vendor/lib/libMtkOmxVdecEx.so|/system/vendor/lib/libshim_gui.so \
++	/system/vendor/lib/libMtkOmxVenc.so|/system/vendor/lib/libshim_gui.so \
++	/system/vendor/bin/mtk_agpsd|/system/vendor/lib/libshim_agps.so
+ 
+ # Audio
+ BOARD_USES_MTK_AUDIO := true
+@@ -235,7 +255,5 @@ DEVICE_MATRIX_FILE := $(DEVICE_PATH)/configs/compatibility_matrix.xml
+ # Misc
+ EXTENDED_FONT_FOOTPRINT := true
+ 
+-#-- Disable ODEX
+-#-- not buildable on Jammy
+-WITH_DEXPREOPT := false
+-DONT_DEXPREOPT_PREBUILTS := true
++#-- Enable ODEX (works cleanly on Ubuntu 20.04 Docker builder and required for userdebug)
++WITH_DEXPREOPT := true
+diff --git a/configs/audio/audio_policy.conf b/configs/audio/audio_policy.conf
+index 62ebfbb..6ccb28d 100644
+--- a/configs/audio/audio_policy.conf
++++ b/configs/audio/audio_policy.conf
+@@ -14,13 +14,6 @@ audio_hw_modules {
+         devices AUDIO_DEVICE_OUT_EARPIECE|AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_WIRED_HEADSET|AUDIO_DEVICE_OUT_WIRED_HEADPHONE|AUDIO_DEVICE_OUT_ALL_SCO
+         flags AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_DEEP_BUFFER
+       }
+-      fast {
+-        sampling_rates 48000
+-        channel_masks AUDIO_CHANNEL_OUT_STEREO
+-        formats AUDIO_FORMAT_PCM_16_BIT
+-        devices AUDIO_DEVICE_OUT_EARPIECE|AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_WIRED_HEADSET|AUDIO_DEVICE_OUT_WIRED_HEADPHONE
+-        flags AUDIO_OUTPUT_FLAG_FAST
+-      }
+     }
+     inputs {
+       primary {
+@@ -108,4 +101,5 @@ audio_hw_modules {
+         devices AUDIO_DEVICE_IN_EXTERNAL_TMS
+       }
+     }
+-  }
+\ No newline at end of file
++  }
++}
+\ No newline at end of file
+diff --git a/configs/audio/audio_policy_configuration.xml b/configs/audio/audio_policy_configuration.xml
+index 7a0c64a..b3d9d78 100644
+--- a/configs/audio/audio_policy_configuration.xml
++++ b/configs/audio/audio_policy_configuration.xml
+@@ -55,7 +55,7 @@
+             </attachedDevices>
+             <defaultOutputDevice>Speaker</defaultOutputDevice>
+             <mixPorts>
+-                <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST">
++                <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+                     <profile name="" format="AUDIO_FORMAT_PCM_32_BIT"
+                              samplingRates="44100,48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+                     <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+diff --git a/configs/init/al-cust-logcat.rc b/configs/init/al-cust-logcat.rc
+deleted file mode 100644
+index 0e1b776..0000000
+--- a/configs/init/al-cust-logcat.rc
++++ /dev/null
+@@ -1,6 +0,0 @@
+-# almond
+-
+-service cust-log sh /system/etc/init/log.sh
+-    class main
+-    user root
+-    oneshot
+diff --git a/configs/init/init.vendor.rilchip.rc b/configs/init/init.vendor.rilchip.rc
+index a8bd35a..65f6a20 100644
+--- a/configs/init/init.vendor.rilchip.rc
++++ b/configs/init/init.vendor.rilchip.rc
+@@ -12,6 +12,7 @@ service vendor.ril-daemon /vendor/bin/hw/rild -l ${vendor.rild.libpath}
+ 
+ service vendor.ril-daemon1 /vendor/bin/hw/rild -c 2 -l ${vendor.rild.libpath2}
+     class main
++    disabled
+     user radio
+     group radio cache inet misc audio sdcard_r sdcard_rw log vpn system readproc wakelock oem_5432
+     capabilities BLOCK_SUSPEND NET_ADMIN NET_RAW SYS_ADMIN CHOWN DAC_READ_SEARCH
+@@ -36,4 +37,6 @@ on post-fs-data
+ on property:apn.hack.done=1
+     # restart RIL <--> modem stack to account for new locations
+     restart vendor.ril-daemon
++
++on property:apn.hack.done=1 && property:ro.multisim.simslotcount=2
+     restart vendor.ril-daemon1
+diff --git a/configs/init/log.sh b/configs/init/log.sh
+deleted file mode 100755
+index 8c99ddb..0000000
+--- a/configs/init/log.sh
++++ /dev/null
+@@ -1,5 +0,0 @@
+-#!/system/bin/sh
+-
+-_date=`date +%F_%H-%M-%S`
+-logcat -b all -f  /cache/logcat_${_date}.txt &
+-dmesg > /cache/kmsg_${_date}.txt
+diff --git a/configs/init/nvram_daemon.rc b/configs/init/nvram_daemon.rc
+index cab9211..d0c42b8 100644
+--- a/configs/init/nvram_daemon.rc
++++ b/configs/init/nvram_daemon.rc
+@@ -9,6 +9,7 @@ service vendor.nvram_daemon /vendor/bin/nvram_daemon
+ 
+ service vendor.NvRAMAgent /vendor/bin/nvram_agent_binder
+     class main
++    disabled
+     user system
+     group system
+ 
+diff --git a/configs/manifest.xml b/configs/manifest.xml
+index 45b1f90..fa50def 100644
+--- a/configs/manifest.xml
++++ b/configs/manifest.xml
+@@ -67,19 +67,6 @@
+             <name>IDrmFactory</name>
+             <instance>default</instance>
+         </interface>
+-        <fqname>@1.2::ICryptoFactory/clearkey</fqname>
+-        <fqname>@1.2::IDrmFactory/clearkey</fqname>
+-        <fqname>@1.1::ICryptoFactory/widevine</fqname>
+-        <fqname>@1.1::IDrmFactory/widevine</fqname>
+-    </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.gatekeeper</name>
+-        <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>IGatekeeper</name>
+-            <instance>default</instance>
+-        </interface>
+     </hal>
+     <hal format="hidl">
+         <name>android.hardware.gnss</name>
+@@ -101,7 +88,7 @@
+     </hal>
+     <hal format="hidl">
+         <name>android.hardware.graphics.composer</name>
+-        <transport arch="32">passthrough</transport>
++        <transport>hwbinder</transport>
+         <version>2.1</version>
+         <interface>
+             <name>IComposer</name>
+@@ -183,20 +170,20 @@
+         </interface>
+     </hal>
+     <hal format="hidl">
+-        <name>android.hardware.sensors</name>
+-        <transport arch="32">passthrough</transport>
++        <name>android.hardware.power</name>
++        <transport>hwbinder</transport>
+         <version>1.0</version>
+         <interface>
+-            <name>ISensors</name>
++            <name>IPower</name>
+             <instance>default</instance>
+         </interface>
+     </hal>
+     <hal format="hidl">
+-        <name>android.hardware.usb</name>
++        <name>android.hardware.sensors</name>
+         <transport>hwbinder</transport>
+         <version>1.0</version>
+         <interface>
+-            <name>IUsb</name>
++            <name>ISensors</name>
+             <instance>default</instance>
+         </interface>
+     </hal>
+@@ -209,33 +196,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.wifi</name>
+-        <transport>hwbinder</transport>
+-        <version>1.3</version>
+-        <interface>
+-            <name>IWifi</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.wifi.hostapd</name>
+-        <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>IHostapd</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.wifi.supplicant</name>
+-        <transport>hwbinder</transport>
+-        <version>1.1</version>
+-        <interface>
+-            <name>ISupplicant</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="hidl">
+         <name>vendor.mediatek.hardware.gnss</name>
+         <transport>hwbinder</transport>
+diff --git a/configs/media/media_codecs.xml b/configs/media/media_codecs.xml
+index 9663ca1..8b33284 100644
+--- a/configs/media/media_codecs.xml
++++ b/configs/media/media_codecs.xml
+@@ -117,7 +117,7 @@ Only the three quirks included above are recognized at this point:
+             <Feature name="adaptive-playback" />
+         </MediaCodec>
+     </Decoders>
+-    <Include href="media_codecs_google_video_le.xml" />
++    <Include href="media_codecs_google_video.xml" />
+     <!-- sec sw hevc move behind google sw hevc   -->
+     <Decoders>
+         <MediaCodec name="OMX.SEC.hevc.sw.dec" type="video/hevc" >
+diff --git a/configs/media/media_profiles.xml b/configs/media/media_profiles.xml
+index a8113fb..ff6d404 100644
+--- a/configs/media/media_profiles.xml
++++ b/configs/media/media_profiles.xml
+@@ -106,7 +106,7 @@
+ 
+     <EncoderProfile quality="high" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -158,7 +158,7 @@
+ 
+     <EncoderProfile quality="720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -188,7 +188,7 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -256,7 +256,7 @@
+ 
+     <EncoderProfile quality="timelapse720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -296,7 +296,7 @@
+ 
+     <EncoderProfile quality="high" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -348,7 +348,7 @@
+ 
+     <EncoderProfile quality="720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -378,7 +378,7 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -446,7 +446,7 @@
+ 
+     <EncoderProfile quality="timelapse720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+diff --git a/configs/sec_touchscreen.kl b/configs/sec_touchscreen.kl
+new file mode 100644
+index 0000000..3ee33ce
+--- /dev/null
++++ b/configs/sec_touchscreen.kl
+@@ -0,0 +1,2 @@
++key 254    APP_SWITCH     VIRTUAL
++key 158    BACK           VIRTUAL
+diff --git a/device.mk b/device.mk
+index cc82ff1..61bc260 100644
+--- a/device.mk
++++ b/device.mk
+@@ -44,7 +44,7 @@ PRODUCT_PACKAGES += \
+ 	android.hardware.graphics.allocator@2.0-impl \
+ 	android.hardware.graphics.allocator@2.0-service \
+ 	android.hardware.graphics.mapper@2.0-impl \
+-	android.hardware.graphics.composer@2.1-impl
++	android.hardware.graphics.composer@2.1-service
+ 
+ # Configs
+ #-- Audio
+@@ -98,7 +98,8 @@ PRODUCT_COPY_FILES += \
+ 	$(DEVICE_PATH)/configs/media/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml \
+ 	$(DEVICE_PATH)/configs/media/media_codecs_sec_primary.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_sec_primary.xml \
+ 	$(DEVICE_PATH)/configs/media/media_codecs_sec_secondary.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_sec_secondary.xml \
+-	$(DEVICE_PATH)/configs/media/media_profiles.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles.xml
++	$(DEVICE_PATH)/configs/media/media_profiles.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles.xml \
++	$(DEVICE_PATH)/configs/media/media_profiles.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles_V1_0.xml
+ 
+ # Legacy OMX
+ PRODUCT_PROPERTY_OVERRIDES += \
+@@ -160,15 +161,26 @@ PRODUCT_COPY_FILES += \
+ 
+ # shim / symbols
+ PRODUCT_PACKAGES += \
++	libshim_audio \
+ 	libshim_binder \
+ 	libshim_bionic \
+-	libshim_xlog
++	libshim_camera \
++	libshim_icu60 \
++	libshim_gui \
++	libshim_hwc \
++	libshim_mmsdk \
++	libshim_region \
++	libshim_agps \
++	libshim_xlog \
++	libClearMotionFW \
++	libandroid_net
+ 
+ # Platform
+ PRODUCT_PACKAGES += \
+ 	libem_sensor_jni \
+ 	libstlport \
+ 	libperfservicenative \
++	libcam.utils.sensorlistener \
+ 	libnvram \
+ 	busybox \
+ 	android.hardware.sensors@1.0-impl \
+@@ -192,6 +204,7 @@ PRODUCT_COPY_FILES += \
+ 	frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml \
+ 	frameworks/native/data/etc/android.hardware.wifi.direct.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.direct.xml \
+ 	frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml \
++	frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml \
+ 	frameworks/native/data/etc/android.software.sip.voip.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.sip.voip.xml \
+ 	frameworks/native/data/etc/android.software.sip.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.sip.xml \
+ 	frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml
+@@ -207,7 +220,9 @@ PRODUCT_COPY_FILES += \
+ 
+ $(call inherit-product, device/common/gps/gps_us_supl.mk)
+ 
++# Keylayout
+ PRODUCT_COPY_FILES += \
++	$(DEVICE_PATH)/configs/sec_touchscreen.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/sec_touchscreen.kl
+ 
+ # Charger
+ # Use cm/lineage images if available, aosp ones otherwise
+@@ -233,16 +248,15 @@ PRODUCT_COPY_FILES += \
+     
+ # Power
+ PRODUCT_PACKAGES += \
+-	power.mt6737t \
+-	android.hardware.power@1.0-impl
++	power.mt6735 \
++	android.hardware.power@1.0-impl \
++	android.hardware.power@1.0-service
+ 
+ # DRM
+ PRODUCT_PACKAGES += \
+     android.hardware.drm@1.0-impl \
+     android.hardware.drm@1.0-service \
+-    android.hardware.drm@1.1-service.widevine \
+-    android.hardware.drm@1.2-service.clearkey \
+-    move_widevine_data.sh
++    android.hardware.drm@1.2-service.clearkey
+ 
+ # Lights
+ PRODUCT_PACKAGES += \
+@@ -250,8 +264,7 @@ PRODUCT_PACKAGES += \
+ 
+ # Gatekeeper
+ PRODUCT_PACKAGES += \
+-    android.hardware.gatekeeper@1.0-impl \
+-    android.hardware.gatekeeper@1.0-service \
++    android.hardware.gatekeeper@1.0-service.software
+ 
+ # Keymaster
+ PRODUCT_PACKAGES += \
+@@ -287,7 +300,16 @@ PRODUCT_COPY_FILES += $(call find-copy-subdir-files,*,device/samsung/grandpplted
+ # HIDL
+ PRODUCT_PACKAGES += \
+     android.hidl.base@1.0 \
+-    android.hidl.manager@1.0
++    android.hidl.manager@1.0 \
++    libhidltransport \
++    libhidltransport.vendor \
++    libhwbinder \
++    libhwbinder.vendor
++
++# Offline Charger
++PRODUCT_PACKAGES += \
++    charger \
++    charger_res_images
+ 
+ #-- sbin
+ 
+diff --git a/init/Android.bp b/init/Android.bp
+index abe63be..99ee208 100644
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -14,13 +14,14 @@
+ // limitations under the License.
+ //
+ 
+-
+ cc_library_static {
+     name: "libinit_grandpplte",
+     recovery_available: true,
+     srcs: ["init_grandpplte.cpp"],
++    shared_libs: [
++        "libbase",
++    ],
+     include_dirs: [
+-        "system/core/base/include",
+         "system/core/init",
+-    ]
++    ],
+ }
+diff --git a/init/init_grandpplte.cpp b/init/init_grandpplte.cpp
+index b8c4604..05ed396 100644
+--- a/init/init_grandpplte.cpp
++++ b/init/init_grandpplte.cpp
+@@ -1,5 +1,5 @@
+ /*
+-   Copyright (c) 2018, The Lineage Project. All rights reserved.
++   Copyright (c) 2018-2026, The LineageOS Project. All rights reserved.
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+@@ -16,7 +16,7 @@
+    WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+    ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+-   BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++   BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+    BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+@@ -28,52 +28,95 @@
+ #define _REALLY_INCLUDE_SYS__SYSTEM_PROPERTIES_H_
+ #include <sys/_system_properties.h>
+ 
+-#include <android-base/file.h>
+-#include <android-base/logging.h>
+-#include <android-base/strings.h>
+-#include <android-base/properties.h>
++#include <cstdio>
++#include <cstring>
++#include <string>
++#include <unistd.h>
+ 
+-#include "property_service.h"
++#include <android-base/properties.h>
+ #include "vendor_init.h"
+-#include "log.h"
+ 
+ #define SIMSLOT_FILE "/proc/simslot_count"
+ 
+ using android::base::GetProperty;
+-using android::base::ReadFileToString;
+-using android::base::Trim;
+-using android::init::property_set;
++using android::base::SetProperty;
+ 
+-int read_integer(const char* filename) {
+-	int retval;
+-	FILE * file;
++static void property_override(const char prop[], const char value[], bool add = true) {
++    prop_info* pi = (prop_info*)__system_property_find(prop);
++    if (pi) {
++        __system_property_update(pi, value, strlen(value));
++    } else if (add) {
++        __system_property_add(prop, strlen(prop), value, strlen(value));
++    }
++}
+ 
+-	/* open the file */
+-	if (!(file = fopen(filename, "r"))) {
+-		return -1;
+-	}
+-	/* read the value from the file */
+-	fscanf(file, "%d", &retval);
+-	fclose(file);
++static void property_override_dual(const char system_prop[], const char vendor_prop[],
++                                   const char value[]) {
++    property_override(system_prop, value);
++    property_override(vendor_prop, value);
++}
+ 
+-	return retval;
++static int read_integer(const char* filename) {
++    int retval = -1;
++    FILE* file = fopen(filename, "r");
++    if (!file) {
++        return -1;
++    }
++    if (fscanf(file, "%d", &retval) != 1) {
++        retval = -1;
++    }
++    fclose(file);
++    return retval;
+ }
+ 
+-void vendor_load_properties() {
+-	int sim_count = 0;
++static void init_model_properties() {
++    std::string bootloader = GetProperty("ro.boot.bootloader", "");
++
++    if (bootloader.find("G532MT") != std::string::npos) {
++        property_override_dual("ro.product.model", "ro.product.vendor.model", "SM-G532MT");
++        property_override_dual("ro.product.device", "ro.product.vendor.device", "grandppltedtvvj");
++        property_override_dual("ro.product.name", "ro.product.vendor.name", "grandppltedtvvj");
++    } else if (bootloader.find("G532M") != std::string::npos) {
++        property_override_dual("ro.product.model", "ro.product.vendor.model", "SM-G532M");
++        property_override_dual("ro.product.device", "ro.product.vendor.device", "grandpplteub");
++        property_override_dual("ro.product.name", "ro.product.vendor.name", "grandpplteub");
++    } else if (bootloader.find("G532F") != std::string::npos) {
++        property_override_dual("ro.product.model", "ro.product.vendor.model", "SM-G532F");
++        property_override_dual("ro.product.device", "ro.product.vendor.device", "grandpplteser");
++        property_override_dual("ro.product.name", "ro.product.vendor.name", "grandpplteser");
++    } else if (bootloader.find("G532G") != std::string::npos) {
++        property_override_dual("ro.product.model", "ro.product.vendor.model", "SM-G532G");
++        property_override_dual("ro.product.device", "ro.product.vendor.device", "grandppltedx");
++        property_override_dual("ro.product.name", "ro.product.vendor.name", "grandppltedx");
++    }
++}
++
++static void init_sim_properties() {
++    int sim_count = 0;
++
++    if (access(SIMSLOT_FILE, F_OK) == 0) {
++        sim_count = read_integer(SIMSLOT_FILE);
++    }
+ 
+-	/* check if the simslot count file exists */
+-	if (access(SIMSLOT_FILE, F_OK) == 0) {
+-		sim_count = read_integer(SIMSLOT_FILE);
+-	}
++    if (sim_count == 1) {
++        property_override("ro.multisim.simslotcount", "1");
++        SetProperty("persist.radio.multisim.config", "none");
++    } else {
++        property_override("ro.multisim.simslotcount", "2");
++        SetProperty("persist.radio.multisim.config", "dsds");
++    }
++    property_override("ro.multisim.set_audio_params", "true");
++}
++
++void vendor_load_properties() {
++    init_model_properties();
++    init_sim_properties();
+ 
+-	/* check whether device is dual sim */
+-	if (sim_count == 1) {
+-		android::init::property_set("ro.multisim.simslotcount", "1");
+-		android::init::property_set("persist.radio.multisim.config", "none");
+-	} else {
+-		android::init::property_set("ro.multisim.simslotcount", "2");
+-		android::init::property_set("persist.radio.multisim.config", "dsds");
+-	}
+-	android::init::property_set("ro.multisim.set_audio_params", "true");
++    // Ensure ADB works on userdebug bring-up without blocking on authorization dialog
++    property_override("ro.adb.secure", "0");
++    property_override("ro.secure", "0");
++    std::string usb_cfg = GetProperty("persist.sys.usb.config", "");
++    if (usb_cfg.empty() || usb_cfg == "none") {
++        SetProperty("persist.sys.usb.config", "mtp,adb");
++    }
+ }
+diff --git a/libshims/audio/Android.mk b/libshims/audio/Android.mk
+index 4b060ee..2594414 100644
+--- a/libshims/audio/Android.mk
++++ b/libshims/audio/Android.mk
+@@ -11,6 +11,9 @@ include $(CLEAR_VARS)
+ 
+ LOCAL_SRC_FILES := audio_shim.cpp
+ 
++LOCAL_HEADER_LIBRARIES := libaudio_system_headers
++LOCAL_SHARED_LIBRARIES := liblog
++
+ LOCAL_MODULE := libshim_audio
+ LOCAL_PROPRIETARY_MODULE := true
+ 
+diff --git a/libshims/audio/audio_shim.cpp b/libshims/audio/audio_shim.cpp
+index 4ebef8f..af4ec86 100644
+--- a/libshims/audio/audio_shim.cpp
++++ b/libshims/audio/audio_shim.cpp
+@@ -1,4 +1,106 @@
+ #include <stdint.h>
++#include <stddef.h>
++#include <system/audio.h>
++
++namespace android {
++
++struct FormatTraits {};
++
++template <class Traits>
++class TypeConverter {
++public:
++    struct Table {
++        const char* literal;
++        audio_format_t value;
++    };
++    static const Table mTable[];
++};
++
++#define MAKE_STRING_FROM_ENUM(string) { #string, string }
++#define TERMINATOR { .literal = nullptr, .value = AUDIO_FORMAT_DEFAULT }
++
++template <>
++const TypeConverter<FormatTraits>::Table TypeConverter<FormatTraits>::mTable[] = {
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_PCM_16_BIT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_PCM_8_BIT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_PCM_32_BIT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_PCM_8_24_BIT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_PCM_FLOAT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_PCM_24_BIT_PACKED),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_MP3),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AMR_NB),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AMR_WB),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_MAIN),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_SSR),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LTP),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_HE_V1),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_SCALABLE),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ERLC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_HE_V2),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ELD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_XHE),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_MAIN),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_LC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_SSR),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_LTP),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_HE_V1),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_SCALABLE),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_ERLC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_LD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_HE_V2),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_ELD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS_XHE),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_VORBIS),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_HE_AAC_V1),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_HE_AAC_V2),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_OPUS),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AC3),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_E_AC3),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_DTS),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_DTS_HD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_IEC61937),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_DOLBY_TRUEHD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_EVRC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_EVRCB),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_EVRCWB),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_EVRCNW),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADIF),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_WMA),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_WMA_PRO),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AMR_WB_PLUS),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_MP2),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_QCELP),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_DSD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_FLAC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_ALAC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_APE),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_ADTS),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_SBC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_APTX),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_APTX_HD),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AC4),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_LDAC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_MAT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_E_AC3_JOC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_MAT_1_0),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_MAT_2_0),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_MAT_2_1),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LATM),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LATM_LC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LATM_HE_V1),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_AAC_LATM_HE_V2),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_CELT),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_APTX_ADAPTIVE),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_LHDC),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_LHDC_LL),
++    MAKE_STRING_FROM_ENUM(AUDIO_FORMAT_APTX_TWSP),
++    TERMINATOR
++};
++
++} // namespace android
+ 
+ extern "C" {
+     bool _ZN7android11AudioSystem24getVoiceUnlockDLInstanceEv(){
+diff --git a/libshims/bionic/bionic_shim.cpp b/libshims/bionic/bionic_shim.cpp
+index 8fd8be7..11ad21c 100644
+--- a/libshims/bionic/bionic_shim.cpp
++++ b/libshims/bionic/bionic_shim.cpp
+@@ -1,7 +1,95 @@
+ #include <pthread.h>
++#include <stdint.h>
++#include <stdlib.h>
+ 
+ extern "C" {
++
+ pid_t __pthread_gettid(pthread_t t) {
+     return pthread_gettid_np(t);
+-  }
+ }
++
++void android_memset16(uint16_t* dst, uint16_t value, size_t size) {
++    size >>= 1;
++    while (size--) {
++        *dst++ = value;
++    }
++}
++
++void android_memset32(uint32_t* dst, uint32_t value, size_t size) {
++    size >>= 2;
++    while (size--) {
++        *dst++ = value;
++    }
++}
++
++uint16_t* strdup8to16(const char* s, size_t* out_len) {
++    if (s == nullptr) {
++        if (out_len) *out_len = 0;
++        return nullptr;
++    }
++    const uint8_t* p = reinterpret_cast<const uint8_t*>(s);
++    size_t len = 0;
++    while (*p) {
++        if ((*p & 0x80) == 0) {
++            p += 1;
++            len += 1;
++        } else if ((*p & 0xE0) == 0xC0) {
++            p += (p[1] ? 2 : 1);
++            len += 1;
++        } else if ((*p & 0xF0) == 0xE0) {
++            p += (p[1] && p[2] ? 3 : 1);
++            len += 1;
++        } else if ((*p & 0xF8) == 0xF0) {
++            p += (p[1] && p[2] && p[3] ? 4 : 1);
++            len += 2;
++        } else {
++            p += 1;
++            len += 1;
++        }
++    }
++    uint16_t* ret = static_cast<uint16_t*>(malloc((len + 1) * sizeof(uint16_t)));
++    if (!ret) {
++        if (out_len) *out_len = 0;
++        return nullptr;
++    }
++    uint16_t* dst = ret;
++    p = reinterpret_cast<const uint8_t*>(s);
++    while (*p) {
++        uint32_t cp = 0;
++        if ((*p & 0x80) == 0) {
++            cp = *p++;
++        } else if ((*p & 0xE0) == 0xC0 && p[1]) {
++            cp = ((p[0] & 0x1F) << 6) | (p[1] & 0x3F);
++            p += 2;
++        } else if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) {
++            cp = ((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
++            p += 3;
++        } else if ((*p & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) {
++            cp = ((p[0] & 0x07) << 18) | ((p[1] & 0x3F) << 12) |
++                 ((p[2] & 0x3F) << 6) | (p[3] & 0x3F);
++            p += 4;
++        } else {
++            cp = *p++;
++        }
++        if (cp <= 0xFFFF) {
++            *dst++ = static_cast<uint16_t>(cp);
++        } else {
++            cp -= 0x10000;
++            *dst++ = static_cast<uint16_t>(0xD800 | (cp >> 10));
++            *dst++ = static_cast<uint16_t>(0xDC00 | (cp & 0x3FF));
++        }
++    }
++    *dst = 0;
++    if (out_len) *out_len = static_cast<size_t>(dst - ret);
++    return ret;
++}
++
++// Stubs for legacy android::CallStack removed from libutils.so (used by libGLES_mali.so / libcam_utils.so)
++void _ZN7android9CallStackC1Ev(void* /*self*/) {}
++void _ZN7android9CallStackC1EPKci(void* /*self*/, const char* /*logtag*/, int /*ignoreDepth*/) {}
++void _ZN7android9CallStackD1Ev(void* /*self*/) {}
++void _ZN7android9CallStack6updateEii(void* /*self*/, int /*ignoreDepth*/, int /*maxDepth*/) {}
++void _ZN7android9CallStack3logEPKc17android_LogPriorityS2_(void* /*self*/, const char* /*logtag*/, int /*priority*/, const char* /*prefix*/) {}
++void _ZNK7android9CallStack3logEPKc19android_LogPriorityS2_(const void* /*self*/, const char* /*logtag*/, int /*priority*/, const char* /*prefix*/) {}
++
++}  // extern "C"
+diff --git a/libshims/camera/Android.mk b/libshims/camera/Android.mk
+index 4457de8..33d1081 100644
+--- a/libshims/camera/Android.mk
++++ b/libshims/camera/Android.mk
+@@ -39,3 +39,28 @@ LOCAL_MODULE_TAGS := optional
+ LOCAL_CFLAGS := -O3 -Wno-unused-variable -Wno-unused-parameter
+ LOCAL_PROPRIETARY_MODULE := true
+ include $(BUILD_SHARED_LIBRARY)
++
++## libshim_icu60 (for vendor libskia.so)
++include $(CLEAR_VARS)
++LOCAL_SRC_FILES := icu60_shim.c
++LOCAL_SHARED_LIBRARIES := libdl
++LOCAL_MODULE := libshim_icu60
++LOCAL_MODULE_TAGS := optional
++LOCAL_PROPRIETARY_MODULE := true
++include $(BUILD_SHARED_LIBRARY)
++
++## libperfservicenative (ABI-safe stub replacing Marshmallow Parcel-overflow blob)
++include $(CLEAR_VARS)
++LOCAL_SRC_FILES := perfservice_shim.c
++LOCAL_MODULE := libperfservicenative
++LOCAL_MODULE_TAGS := optional
++LOCAL_PROPRIETARY_MODULE := true
++include $(BUILD_SHARED_LIBRARY)
++
++## libcam.utils.sensorlistener (non-null SensorListener stub for EisHalImp)
++include $(CLEAR_VARS)
++LOCAL_SRC_FILES := sensorlistener_shim.cpp
++LOCAL_MODULE := libcam.utils.sensorlistener
++LOCAL_MODULE_TAGS := optional
++LOCAL_PROPRIETARY_MODULE := true
++include $(BUILD_SHARED_LIBRARY)
+diff --git a/libshims/camera/camera_shim.cpp b/libshims/camera/camera_shim.cpp
+index 54de266..217e881 100644
+--- a/libshims/camera/camera_shim.cpp
++++ b/libshims/camera/camera_shim.cpp
+@@ -43,4 +43,12 @@ extern "C" {
+ 		_ZN7android13GraphicBufferC1EjjijjjP13native_handleb(inHandle, inMethod, inWidth, inHeight,
+ 			inFormat, static_cast<uint32_t>(1), static_cast<uint64_t>(inUsage), inStride);
+ 		}
++
++	android::status_t _ZN7android13GraphicBuffer4lockEjPPv(
++		android::GraphicBuffer* self,
++		uint32_t inUsage,
++		void** vaddr)
++		{
++		return self->lock(inUsage, vaddr, nullptr, nullptr);
++		}
+ }
+diff --git a/libshims/camera/icu60_shim.c b/libshims/camera/icu60_shim.c
+new file mode 100644
+index 0000000..d18cfe2
+--- /dev/null
++++ b/libshims/camera/icu60_shim.c
+@@ -0,0 +1,104 @@
++#include <dlfcn.h>
++#include <stdint.h>
++#include <stddef.h>
++
++static void* resolve_icu(const char* sym) {
++    static void* handle = NULL;
++    void* fn = dlsym(RTLD_DEFAULT, sym);
++    if (fn) return fn;
++    if (!handle) {
++        handle = dlopen("libicuuc.so", RTLD_LAZY | RTLD_GLOBAL);
++    }
++    return handle ? dlsym(handle, sym) : NULL;
++}
++
++__attribute__((visibility("default")))
++void* ucnv_open_60(const char* name, int32_t* err) {
++    typedef void* (*fn_t)(const char*, int32_t*);
++    fn_t fn = (fn_t)resolve_icu("ucnv_open_66");
++    return fn ? fn(name, err) : NULL;
++}
++
++__attribute__((visibility("default")))
++void ucnv_close_60(void* cnv) {
++    typedef void (*fn_t)(void*);
++    fn_t fn = (fn_t)resolve_icu("ucnv_close_66");
++    if (fn) fn(cnv);
++}
++
++__attribute__((visibility("default")))
++int32_t ucnv_toUChars_60(void* cnv, uint16_t* dest, int32_t destCap,
++                         const char* src, int32_t srcLen, int32_t* err) {
++    typedef int32_t (*fn_t)(void*, uint16_t*, int32_t, const char*, int32_t, int32_t*);
++    fn_t fn = (fn_t)resolve_icu("ucnv_toUChars_66");
++    return fn ? fn(cnv, dest, destCap, src, srcLen, err) : 0;
++}
++
++__attribute__((visibility("default")))
++int32_t ucnv_fromUChars_60(void* cnv, char* dest, int32_t destCap,
++                           const uint16_t* src, int32_t srcLen, int32_t* err) {
++    typedef int32_t (*fn_t)(void*, char*, int32_t, const uint16_t*, int32_t, int32_t*);
++    fn_t fn = (fn_t)resolve_icu("ucnv_fromUChars_66");
++    return fn ? fn(cnv, dest, destCap, src, srcLen, err) : 0;
++}
++
++__attribute__((visibility("default")))
++void* _ZN6icu_6011StringPieceC1EPKc(void* self, const char* str) {
++    typedef void* (*fn_t)(void*, const char*);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6611StringPieceC1EPKc");
++    return fn ? fn(self, str) : self;
++}
++
++__attribute__((visibility("default")))
++void* _ZN6icu_6013UnicodeString8doAppendERKS0_ii(void* self, const void* src, int32_t start, int32_t len) {
++    typedef void* (*fn_t)(void*, const void*, int32_t, int32_t);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6613UnicodeString8doAppendERKS0_ii");
++    return fn ? fn(self, src, start, len) : self;
++}
++
++__attribute__((visibility("default")))
++void _ZN6icu_6013UnicodeString8fromUTF8ENS_11StringPieceE(void* sret, const char* ptr, int32_t len) {
++    typedef void (*fn_t)(void*, const char*, int32_t);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6613UnicodeString8fromUTF8ENS_11StringPieceE");
++    if (fn) fn(sret, ptr, len);
++}
++
++__attribute__((visibility("default")))
++void* _ZN6icu_6013UnicodeString8moveFromERS0_(void* self, void* src) {
++    typedef void* (*fn_t)(void*, const void*);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6613UnicodeStringC1ERKS0_");
++    return fn ? fn(self, src) : self;
++}
++
++__attribute__((visibility("default")))
++void* _ZN6icu_6013UnicodeStringC1EPKt(void* self, const uint16_t* text) {
++    typedef void* (*fn_t)(void*, const uint16_t*);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6613UnicodeStringC1EPKDs");
++    return fn ? fn(self, text) : self;
++}
++
++__attribute__((visibility("default")))
++void* _ZN6icu_6013UnicodeStringC1ERKS0_(void* self, const void* that) {
++    typedef void* (*fn_t)(void*, const void*);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6613UnicodeStringC1ERKS0_");
++    return fn ? fn(self, that) : self;
++}
++
++__attribute__((visibility("default")))
++void* _ZN6icu_6013UnicodeStringD1Ev(void* self) {
++    typedef void* (*fn_t)(void*);
++    fn_t fn = (fn_t)resolve_icu("_ZN6icu_6613UnicodeStringD1Ev");
++    return fn ? fn(self) : self;
++}
++
++__attribute__((visibility("default")))
++int8_t _ZNK6icu_6013UnicodeString13doCaseCompareEiiPKtiij(const void* self, int32_t start, int32_t len,
++                                                         const uint16_t* src, int32_t srcStart, int32_t srcLen,
++                                                         uint32_t opts) {
++    typedef int8_t (*fn_t)(const void*, int32_t, int32_t, const uint16_t*, int32_t, int32_t, uint32_t);
++    fn_t fn = (fn_t)resolve_icu("_ZNK6icu_6613UnicodeString13doCaseCompareEiiPKDsiij");
++    return fn ? fn(self, start, len, src, srcStart, srcLen, opts) : 0;
++}
++
++__attribute__((visibility("default")))
++void* _ZTVN6icu_6013UnicodeStringE[16] = { NULL };
+diff --git a/libshims/camera/perfservice_shim.c b/libshims/camera/perfservice_shim.c
+new file mode 100644
+index 0000000..e60883c
+--- /dev/null
++++ b/libshims/camera/perfservice_shim.c
+@@ -0,0 +1,46 @@
++/*
++ * ABI-safe stub for MTK libperfservicenative.so on Android 11.
++ * The Marshmallow prebuilt allocates 52-byte android::Parcel objects on the
++ * stack before checking for mtk-perfservice (which is absent), overflowing
++ * into callee-saved registers (r4) and crashing callers such as
++ * libcam.utils.cpuctrl.so (CpuCtrlImp::enable), libcamalgo.so, and libvcodecdrv.so.
++ */
++
++int PerfServiceNative_boostEnable(int scenario) { (void)scenario; return 0; }
++int PerfServiceNative_boostDisable(int scenario) { (void)scenario; return 0; }
++int PerfServiceNative_boostEnableTimeout(int scenario, int timeout) { (void)scenario; (void)timeout; return 0; }
++int PerfServiceNative_boostEnableTimeoutMs(int scenario, int timeout_ms) { (void)scenario; (void)timeout_ms; return 0; }
++int PerfServiceNative_boostEnableAsync(int scenario) { (void)scenario; return 0; }
++int PerfServiceNative_boostDisableAsync(int scenario) { (void)scenario; return 0; }
++int PerfServiceNative_boostEnableTimeoutAsync(int scenario, int timeout) { (void)scenario; (void)timeout; return 0; }
++int PerfServiceNative_boostEnableTimeoutMsAsync(int scenario, int timeout_ms) { (void)scenario; (void)timeout_ms; return 0; }
++
++int PerfServiceNative_userReg(int scn_core, int scn_freq) { (void)scn_core; (void)scn_freq; return 1; }
++int PerfServiceNative_userRegBigLittle(int scn_core_big, int scn_freq_big, int scn_core_little, int scn_freq_little) {
++    (void)scn_core_big; (void)scn_freq_big; (void)scn_core_little; (void)scn_freq_little;
++    return 1;
++}
++int PerfServiceNative_userUnreg(int handle) { (void)handle; return 0; }
++int PerfServiceNative_userGetCapability(int cmd) { (void)cmd; return 0; }
++int PerfServiceNative_userRegScn(void) { return 1; }
++int PerfServiceNative_userRegScnConfig(int handle, int cmd, int p1, int p2, int p3, int p4) {
++    (void)handle; (void)cmd; (void)p1; (void)p2; (void)p3; (void)p4;
++    return 0;
++}
++int PerfServiceNative_userUnregScn(int handle) { (void)handle; return 0; }
++int PerfServiceNative_userEnable(int handle) { (void)handle; return 0; }
++int PerfServiceNative_userDisable(int handle) { (void)handle; return 0; }
++int PerfServiceNative_userEnableTimeout(int handle, int timeout) { (void)handle; (void)timeout; return 0; }
++int PerfServiceNative_userEnableTimeoutMs(int handle, int timeout_ms) { (void)handle; (void)timeout_ms; return 0; }
++int PerfServiceNative_userResetAll(void) { return 0; }
++int PerfServiceNative_userDisableAll(void) { return 0; }
++int PerfServiceNative_dumpAll(void) { return 0; }
++
++int PerfServiceNative_setFavorPid(int pid) { (void)pid; return 0; }
++int PerfServiceNative_setBoostThread(void) { return 0; }
++int PerfServiceNative_restoreBoostThread(void) { return 0; }
++int PerfServiceNative_notifyFrameUpdate(int level) { (void)level; return 0; }
++int PerfServiceNative_notifyDisplayType(int type) { (void)type; return 0; }
++int PerfServiceNative_notifyUserStatus(int type, int status) { (void)type; (void)status; return 0; }
++const char* PerfServiceNative_getPackName(void) { return ""; }
++int PerfServiceNative_getLastBoostPid(void) { return -1; }
+diff --git a/libshims/camera/sensorlistener_shim.cpp b/libshims/camera/sensorlistener_shim.cpp
+new file mode 100644
+index 0000000..29423c0
+--- /dev/null
++++ b/libshims/camera/sensorlistener_shim.cpp
+@@ -0,0 +1,48 @@
++/*
++ * ABI-safe SensorListener implementation for MTK camera HAL on Android 11.
++ * The prebuilt vendor stub returned nullptr from SensorListener::createInstance(),
++ * causing EisHalImp::Init() in libfeatureio.so to SIGSEGV at 0x0.
++ */
++#include <stdint.h>
++
++class SensorListener {
++public:
++    enum SensorTypeEnum {
++        SensorType_Acc = 0,
++        SensorType_Mag = 1,
++        SensorType_Gyro = 2,
++        SensorType_Light = 3,
++        SensorType_Proxi = 4,
++    };
++
++    struct ASensorEvent {
++        uint8_t raw[104];
++    };
++
++    typedef void (*Listener)(ASensorEvent);
++
++    static SensorListener* createInstance();
++    virtual ~SensorListener() = default;
++    virtual void destroyInstance() = 0;
++    virtual bool setListener(Listener func) = 0;
++    virtual bool enableSensor(SensorTypeEnum sensorType, unsigned int periodInMs) = 0;
++    virtual bool disableSensor(SensorTypeEnum sensorType) = 0;
++};
++
++class SensorListenerImp : public SensorListener {
++public:
++    SensorListenerImp() = default;
++    ~SensorListenerImp() override = default;
++    void destroyInstance() override { delete this; }
++    bool setListener(Listener /*func*/) override { return true; }
++    bool enableSensor(SensorTypeEnum /*sensorType*/, unsigned int /*periodInMs*/) override { return false; }
++    bool disableSensor(SensorTypeEnum /*sensorType*/) override { return true; }
++    virtual bool init() { return true; }
++    virtual bool uninit() { return true; }
++    virtual bool getEvents() { return true; }
++    virtual bool isSupport() { return false; }
++};
++
++SensorListener* SensorListener::createInstance() {
++    return new SensorListenerImp();
++}
+diff --git a/libshims/clearmotion/Android.mk b/libshims/clearmotion/Android.mk
+new file mode 100644
+index 0000000..4b7f59e
+--- /dev/null
++++ b/libshims/clearmotion/Android.mk
+@@ -0,0 +1,16 @@
++#
++# Copyright (C) 2026 The LineageOS Project
++#
++# SPDX-License-Identifier: Apache-2.0
++#
++
++LOCAL_PATH := $(call my-dir)
++
++include $(CLEAR_VARS)
++
++LOCAL_SRC_FILES := clearmotion_stub.c
++
++LOCAL_MODULE := libClearMotionFW
++LOCAL_PROPRIETARY_MODULE := true
++
++include $(BUILD_SHARED_LIBRARY)
+diff --git a/libshims/clearmotion/clearmotion_stub.c b/libshims/clearmotion/clearmotion_stub.c
+new file mode 100644
+index 0000000..3386090
+--- /dev/null
++++ b/libshims/clearmotion/clearmotion_stub.c
+@@ -0,0 +1,2 @@
++/* Empty stub to satisfy libMtkOmxVdecEx.so DT_NEEDED for disabled ClearMotion */
++void __clearmotion_fw_stub(void) {}
+diff --git a/libshims/gps/Android.mk b/libshims/gps/Android.mk
+index 2d266dd..a8c8415 100644
+--- a/libshims/gps/Android.mk
++++ b/libshims/gps/Android.mk
+@@ -6,18 +6,16 @@
+ 
+ LOCAL_PATH:= $(call my-dir)
+ 
+-# GPS Shim
++# AGPS / SSLv3 Shim (vendor)
+ include $(CLEAR_VARS)
+ 
+ LOCAL_SRC_FILES := \
+-	icu_shim.cpp
++	agps_shim.c
+ 
+ LOCAL_SHARED_LIBRARIES := \
+-	liblog \
+-	libandroidicu \
+ 	libssl \
+ 	libcrypto
+ 
+-LOCAL_MODULE := libshim_gps
++LOCAL_MODULE := libshim_agps
+ LOCAL_PROPRIETARY_MODULE := true
+ include $(BUILD_SHARED_LIBRARY)
+diff --git a/libshims/gps/agps_shim.c b/libshims/gps/agps_shim.c
+new file mode 100644
+index 0000000..a3440f6
+--- /dev/null
++++ b/libshims/gps/agps_shim.c
+@@ -0,0 +1,9 @@
++#include <openssl/ssl.h>
++
++const SSL_METHOD* SSLv3_client_method(void) {
++    return TLS_client_method();
++}
++
++const SSL_METHOD* SSLv3_server_method(void) {
++    return TLS_server_method();
++}
+diff --git a/libshims/gps/icu_shim.cpp b/libshims/gps/icu_shim.cpp
+index afc894e..f250372 100644
+--- a/libshims/gps/icu_shim.cpp
++++ b/libshims/gps/icu_shim.cpp
+@@ -1,4 +1,5 @@
+ #include <string.h>
++#include <openssl/ssl.h>
+ #include "unicode/ucnv.h"
+ 
+ extern "C"
+@@ -221,4 +222,12 @@ extern "C"
+                    pivotStart, pivotSource, pivotTarget, pivotLimit, reset, flush,
+                    pErrorCode);
+ 	}
++
++	const SSL_METHOD* SSLv3_client_method(void) {
++		return TLS_client_method();
++	}
++
++	const SSL_METHOD* SSLv3_server_method(void) {
++		return TLS_server_method();
++	}
+ }
+\ No newline at end of file
+diff --git a/libshims/gui/Android.mk b/libshims/gui/Android.mk
+index 769e544..bfaa349 100644
+--- a/libshims/gui/Android.mk
++++ b/libshims/gui/Android.mk
+@@ -16,11 +16,7 @@ LOCAL_SRC_FILES := \
+ LOCAL_SHARED_LIBRARIES := \
+ 	libui \
+ 	libgui \
+-	libdpframework \
+-    liblog
+-
+-LOCAL_STATIC_LIBRARIES := \
+-    libaudiopolicycomponents
++	liblog
+ 
+ LOCAL_C_INCLUDES += system/core/include/ frameworks/av/include/ hardware/libhardware/include/    
+ 
+diff --git a/libshims/gui/gui_shim.cpp b/libshims/gui/gui_shim.cpp
+index fba4bbe..de056f8 100644
+--- a/libshims/gui/gui_shim.cpp
++++ b/libshims/gui/gui_shim.cpp
+@@ -1,11 +1,13 @@
+ #define LOG_TAG "HW_GUI"
+ 
++#include <ui/Fence.h>
+ #include <ui/GraphicBufferMapper.h>
+ #include <ui/PixelFormat.h>
+ #include <ui/Rect.h>
+ #include <log/log.h>
+ #include <dlfcn.h>
+ #include <string>
++#include <unistd.h>
+ 
+ extern "C" {
+     void _ZN7android19GraphicBufferMapper9lockYCbCrEPK13native_handlejRKNS_4RectEP13android_ycbcr(buffer_handle_t, uint32_t, const android::Rect&, android_ycbcr*);
+@@ -14,11 +16,24 @@ extern "C" {
+         _ZN7android19GraphicBufferMapper9lockYCbCrEPK13native_handlejRKNS_4RectEP13android_ycbcr(handle, static_cast<uint32_t>(usage), bounds, ycbcr);
+     }
+ 
+-    //void _ZN7android19GraphicBufferMapper4lockEPK13native_handlejRKNS_4RectEPPv(buffer_handle_t, uint32_t, const android::Rect&, void**);
++    android::status_t _ZN7android19GraphicBufferMapper4lockEPK13native_handlejRKNS_4RectEPPv(
++            android::GraphicBufferMapper* self,
++            buffer_handle_t handle,
++            uint32_t usage,
++            const android::Rect& bounds,
++            void** vaddr) {
++        return self->lock(handle, usage, bounds, vaddr, nullptr, nullptr);
++    }
+ 
+-    //void _ZN7android19GraphicBufferMapper4lockEPK13native_handleiRKNS_4RectEPPv(buffer_handle_t handle, int usage, const android::Rect& bounds, void** vaddr) {
+-    //    _ZN7android19GraphicBufferMapper4lockEPK13native_handlejRKNS_4RectEPPv(handle, static_cast<uint32_t>(usage), bounds, vaddr);
+-    //}
++    void _ZN7android5FenceD1Ev(android::Fence* self) {
++        struct FenceLayout { int32_t mCount; int mFd; };
++        static_assert(sizeof(FenceLayout) == sizeof(android::Fence), "Fence layout mismatch");
++        int fd = self->get();
++        if (fd >= 0) {
++            reinterpret_cast<FenceLayout*>(self)->mFd = -1;
++            ::close(fd);
++        }
++    }
+ 
+     void _ZN7android13GraphicBufferC1Ejjij(void *instance, uint32_t inWidth, uint32_t inHeight, android::PixelFormat inFormat, uint32_t inUsage) 
+     {
+diff --git a/libshims/hwc/Android.mk b/libshims/hwc/Android.mk
+new file mode 100644
+index 0000000..73f4579
+--- /dev/null
++++ b/libshims/hwc/Android.mk
+@@ -0,0 +1,14 @@
++#
++# Copyright (C) 2026 The LineageOS Project
++#
++# SPDX-License-Identifier: Apache-2.0
++#
++
++LOCAL_PATH := $(call my-dir)
++
++include $(CLEAR_VARS)
++LOCAL_SRC_FILES := hwc_shim.cpp
++LOCAL_SHARED_LIBRARIES := libui libutils
++LOCAL_MODULE := libshim_hwc
++LOCAL_PROPRIETARY_MODULE := true
++include $(BUILD_SHARED_LIBRARY)
+diff --git a/libshims/hwc/hwc_shim.cpp b/libshims/hwc/hwc_shim.cpp
+new file mode 100644
+index 0000000..90931ee
+--- /dev/null
++++ b/libshims/hwc/hwc_shim.cpp
+@@ -0,0 +1,15 @@
++#include <ui/GraphicBufferMapper.h>
++#include <ui/Rect.h>
++
++extern "C" {
++
++android::status_t _ZN7android19GraphicBufferMapper4lockEPK13native_handlejRKNS_4RectEPPv(
++        android::GraphicBufferMapper* self,
++        buffer_handle_t handle,
++        uint32_t usage,
++        const android::Rect& bounds,
++        void** vaddr) {
++    return self->lock(handle, usage, bounds, vaddr, nullptr, nullptr);
++}
++
++}  // extern "C"
+diff --git a/libshims/region/Android.mk b/libshims/region/Android.mk
+new file mode 100644
+index 0000000..edadb39
+--- /dev/null
++++ b/libshims/region/Android.mk
+@@ -0,0 +1,26 @@
++#
++# Copyright (C) 2026 The LineageOS Project
++#
++# SPDX-License-Identifier: Apache-2.0
++#
++
++LOCAL_PATH := $(call my-dir)
++
++include $(CLEAR_VARS)
++
++LOCAL_SRC_FILES := Region_legacy.cpp
++
++LOCAL_C_INCLUDES := \
++    $(TOP)/frameworks/native/libs/ui/include_private \
++    $(TOP)/frameworks/native/libs/ui/include
++
++LOCAL_SHARED_LIBRARIES := \
++    libbase \
++    liblog \
++    libui \
++    libutils
++
++LOCAL_MODULE := libshim_region
++LOCAL_PROPRIETARY_MODULE := true
++
++include $(BUILD_SHARED_LIBRARY)
+diff --git a/libshims/region/Region_legacy.cpp b/libshims/region/Region_legacy.cpp
+new file mode 100644
+index 0000000..a1e861e
+--- /dev/null
++++ b/libshims/region/Region_legacy.cpp
+@@ -0,0 +1,736 @@
++/*
++ * Copyright (C) 2007 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++/*
++ * Legacy android::Region shim backed by android::Vector<Rect> (20 bytes ABI)
++ * for Marshmallow/Nougat blobs (libGLES_mali.so, hwcomposer.mt6735.so,
++ * libmmsdkservice.feature.so) that inline Vector<Rect> accesses expecting
++ * mStorage at +4 and mCount at +8 instead of Android 11 FatVector<Rect>.
++ */
++
++#define LOG_TAG "RegionShim"
++
++#include <inttypes.h>
++#include <limits.h>
++#include <stdint.h>
++#include <sys/types.h>
++#include <string>
++
++#include <android-base/stringprintf.h>
++#include <utils/Flattenable.h>
++#include <utils/Log.h>
++#include <utils/Vector.h>
++
++#include <ui/Point.h>
++#include <ui/Rect.h>
++#include <ui/RegionHelper.h>
++
++namespace android {
++
++using base::StringAppendF;
++
++class Region : public LightFlattenable<Region> {
++public:
++    static const Region INVALID_REGION;
++
++    Region();
++    Region(const Region& rhs);
++    explicit Region(const Rect& rhs);
++    ~Region();
++
++    static Region createTJunctionFreeRegion(const Region& r);
++
++    Region& operator = (const Region& rhs);
++
++    inline bool isEmpty() const { return getBounds().isEmpty(); }
++    inline bool isRect() const { return mStorage.size() == 1; }
++
++    inline Rect getBounds() const { return mStorage[mStorage.size() - 1]; }
++    inline Rect bounds() const { return getBounds(); }
++
++    bool contains(const Point& point) const;
++    bool contains(int x, int y) const;
++
++    Region& makeBoundsSelf();
++
++    void clear();
++    void set(const Rect& r);
++    void set(int32_t w, int32_t h);
++    void set(uint32_t w, uint32_t h);
++
++    Region& orSelf(const Rect& rhs);
++    Region& xorSelf(const Rect& rhs);
++    Region& andSelf(const Rect& rhs);
++    Region& subtractSelf(const Rect& rhs);
++
++    Region& orSelf(const Region& rhs);
++    Region& xorSelf(const Region& rhs);
++    Region& andSelf(const Region& rhs);
++    Region& subtractSelf(const Region& rhs);
++
++    const Region merge(const Rect& rhs) const;
++    const Region mergeExclusive(const Rect& rhs) const;
++    const Region intersect(const Rect& rhs) const;
++    const Region subtract(const Rect& rhs) const;
++
++    const Region merge(const Region& rhs) const;
++    const Region mergeExclusive(const Region& rhs) const;
++    const Region intersect(const Region& rhs) const;
++    const Region subtract(const Region& rhs) const;
++
++    Region& translateSelf(int dx, int dy);
++    Region& scaleSelf(float sx, float sy);
++    Region& orSelf(const Region& rhs, int dx, int dy);
++    Region& xorSelf(const Region& rhs, int dx, int dy);
++    Region& andSelf(const Region& rhs, int dx, int dy);
++    Region& subtractSelf(const Region& rhs, int dx, int dy);
++
++    const Region translate(int dx, int dy) const;
++    const Region merge(const Region& rhs, int dx, int dy) const;
++    const Region mergeExclusive(const Region& rhs, int dx, int dy) const;
++    const Region intersect(const Region& rhs, int dx, int dy) const;
++    const Region subtract(const Region& rhs, int dx, int dy) const;
++
++    bool isTriviallyEqual(const Region& region) const;
++    bool hasSameRects(const Region& region) const;
++
++    typedef Rect const* const_iterator;
++    const_iterator begin() const;
++    const_iterator end() const;
++
++    Rect const* getArray(size_t* count) const;
++
++    void addRectUnchecked(int l, int t, int r, int b);
++
++    inline bool isFixedSize() const { return false; }
++    size_t getFlattenedSize() const;
++    status_t flatten(void* buffer, size_t size) const;
++    status_t unflatten(void const* buffer, size_t size);
++
++    void dump(std::string& out, const char* what, uint32_t flags = 0) const;
++    void dump(const char* what, uint32_t flags = 0) const;
++
++    static bool validate(const Region& reg, const char* name, bool silent = false);
++
++private:
++    class rasterizer;
++    friend class rasterizer;
++
++    Region& operationSelf(const Rect& r, uint32_t op);
++    Region& operationSelf(const Region& r, uint32_t op);
++    Region& operationSelf(const Region& r, int dx, int dy, uint32_t op);
++    const Region operation(const Rect& rhs, uint32_t op) const;
++    const Region operation(const Region& rhs, uint32_t op) const;
++    const Region operation(const Region& rhs, int dx, int dy, uint32_t op) const;
++
++    static void boolean_operation(uint32_t op, Region& dst,
++            const Region& lhs, const Region& rhs, int dx, int dy);
++    static void boolean_operation(uint32_t op, Region& dst,
++            const Region& lhs, const Rect& rhs, int dx, int dy);
++    static void boolean_operation(uint32_t op, Region& dst,
++            const Region& lhs, const Region& rhs);
++    static void boolean_operation(uint32_t op, Region& dst,
++            const Region& lhs, const Rect& rhs);
++
++    static void translate(Region& reg, int dx, int dy);
++    static void translate(Region& dst, const Region& reg, int dx, int dy);
++
++    Vector<Rect> mStorage;
++};
++
++static_assert(sizeof(Region) == 20, "Legacy Region must match 20-byte Vector<Rect> ABI");
++
++enum {
++    op_nand = region_operator<Rect>::op_nand,
++    op_and  = region_operator<Rect>::op_and,
++    op_or   = region_operator<Rect>::op_or,
++    op_xor  = region_operator<Rect>::op_xor
++};
++
++enum {
++    direction_LTR,
++    direction_RTL
++};
++
++const Region Region::INVALID_REGION(Rect::INVALID_RECT);
++
++Region::Region() {
++    mStorage.push(Rect(0, 0));
++}
++
++Region::Region(const Region& rhs)
++    : mStorage(rhs.mStorage) {
++}
++
++Region::Region(const Rect& rhs) {
++    mStorage.push(rhs);
++}
++
++Region::~Region() {
++}
++
++static void reverseRectsResolvingJunctions(
++        Region::const_iterator begin,
++        Region::const_iterator end,
++        Vector<Rect>& dst,
++        int spanDirection) {
++    if (begin == end) return;
++
++    const Rect* current = end - 1;
++    int top = current->top;
++    int bottom = current->bottom;
++    int beginLastSpan = INT_MAX;
++    int endLastSpan = -1;
++
++    while (current >= begin) {
++        if (current != end - 1 && current->top != (current + 1)->top) {
++            if ((spanDirection == direction_RTL && current->bottom != (current + 1)->top) ||
++                    (spanDirection == direction_LTR && current->top != (current + 1)->bottom)) {
++                beginLastSpan = INT_MAX;
++            } else {
++                beginLastSpan = endLastSpan + 1;
++            }
++            endLastSpan = static_cast<int>(dst.size()) - 1;
++            top = current->top;
++            bottom = current->bottom;
++        }
++        int left = current->left;
++        int right = current->right;
++
++        for (int prevIndex = beginLastSpan; prevIndex <= endLastSpan; prevIndex++) {
++            const Rect prev = dst[static_cast<size_t>(prevIndex)];
++            if (spanDirection == direction_RTL) {
++                if (prev.right <= left) break;
++                if (prev.right > left && prev.right < right) {
++                    dst.push(Rect(prev.right, top, right, bottom));
++                    right = prev.right;
++                }
++                if (prev.left > left && prev.left < right) {
++                    dst.push(Rect(prev.left, top, right, bottom));
++                    right = prev.left;
++                }
++                if (prev.left >= right) {
++                    beginLastSpan = prevIndex;
++                }
++            } else {
++                if (prev.left >= right) break;
++                if (prev.left > left && prev.left < right) {
++                    dst.push(Rect(left, top, prev.left, bottom));
++                    left = prev.left;
++                }
++                if (prev.right > left && prev.right < right) {
++                    dst.push(Rect(left, top, prev.right, bottom));
++                    left = prev.right;
++                }
++                if (prev.right <= left) {
++                    beginLastSpan = prevIndex;
++                }
++            }
++        }
++
++        if (left < right) {
++            dst.push(Rect(left, top, right, bottom));
++        }
++        current--;
++    }
++}
++
++Region Region::createTJunctionFreeRegion(const Region& r) {
++    if (r.isEmpty()) return r;
++    if (r.isRect()) return r;
++
++    Vector<Rect> reversed;
++    reverseRectsResolvingJunctions(r.begin(), r.end(), reversed, direction_RTL);
++
++    Region outputRegion;
++    outputRegion.mStorage.clear();
++    reverseRectsResolvingJunctions(reversed.array(), reversed.array() + reversed.size(),
++                                   outputRegion.mStorage, direction_LTR);
++    outputRegion.mStorage.push(r.getBounds());
++    return outputRegion;
++}
++
++Region& Region::operator = (const Region& rhs) {
++    mStorage = rhs.mStorage;
++    return *this;
++}
++
++Region& Region::makeBoundsSelf() {
++    if (mStorage.size() >= 2) {
++        const Rect bounds(getBounds());
++        mStorage.clear();
++        mStorage.push(bounds);
++    }
++    return *this;
++}
++
++bool Region::contains(const Point& point) const {
++    return contains(point.x, point.y);
++}
++
++bool Region::contains(int x, int y) const {
++    const_iterator cur = begin();
++    const_iterator const tail = end();
++    while (cur != tail) {
++        if (y >= cur->top && y < cur->bottom && x >= cur->left && x < cur->right) {
++            return true;
++        }
++        cur++;
++    }
++    return false;
++}
++
++void Region::clear() {
++    mStorage.clear();
++    mStorage.push(Rect(0, 0));
++}
++
++void Region::set(const Rect& r) {
++    mStorage.clear();
++    mStorage.push(r);
++}
++
++void Region::set(int32_t w, int32_t h) {
++    mStorage.clear();
++    mStorage.push(Rect(w, h));
++}
++
++void Region::set(uint32_t w, uint32_t h) {
++    mStorage.clear();
++    mStorage.push(Rect(w, h));
++}
++
++bool Region::isTriviallyEqual(const Region& region) const {
++    return begin() == region.begin();
++}
++
++bool Region::hasSameRects(const Region& other) const {
++    size_t thisRectCount = 0;
++    android::Rect const* thisRects = getArray(&thisRectCount);
++    size_t otherRectCount = 0;
++    android::Rect const* otherRects = other.getArray(&otherRectCount);
++
++    if (thisRectCount != otherRectCount) return false;
++    for (size_t i = 0; i < thisRectCount; i++) {
++        if (thisRects[i] != otherRects[i]) return false;
++    }
++    return true;
++}
++
++void Region::addRectUnchecked(int l, int t, int r, int b) {
++    Rect rect(l, t, r, b);
++    mStorage.insertAt(rect, mStorage.size() - 1);
++}
++
++Region& Region::orSelf(const Rect& r) {
++    if (isEmpty()) {
++        set(r);
++        return *this;
++    }
++    return operationSelf(r, op_or);
++}
++Region& Region::xorSelf(const Rect& r) { return operationSelf(r, op_xor); }
++Region& Region::andSelf(const Rect& r) { return operationSelf(r, op_and); }
++Region& Region::subtractSelf(const Rect& r) { return operationSelf(r, op_nand); }
++Region& Region::operationSelf(const Rect& r, uint32_t op) {
++    Region lhs(*this);
++    boolean_operation(op, *this, lhs, r);
++    return *this;
++}
++
++Region& Region::orSelf(const Region& rhs) {
++    if (isEmpty()) {
++        *this = rhs;
++        return *this;
++    }
++    return operationSelf(rhs, op_or);
++}
++Region& Region::xorSelf(const Region& rhs) { return operationSelf(rhs, op_xor); }
++Region& Region::andSelf(const Region& rhs) { return operationSelf(rhs, op_and); }
++Region& Region::subtractSelf(const Region& rhs) { return operationSelf(rhs, op_nand); }
++Region& Region::operationSelf(const Region& rhs, uint32_t op) {
++    Region lhs(*this);
++    boolean_operation(op, *this, lhs, rhs);
++    return *this;
++}
++
++Region& Region::translateSelf(int x, int y) {
++    if (x | y) translate(*this, x, y);
++    return *this;
++}
++
++Region& Region::scaleSelf(float sx, float sy) {
++    size_t count = mStorage.size();
++    Rect* rects = mStorage.editArray();
++    while (count) {
++        rects->left = static_cast<int32_t>(static_cast<float>(rects->left) * sx + 0.5f);
++        rects->right = static_cast<int32_t>(static_cast<float>(rects->right) * sx + 0.5f);
++        rects->top = static_cast<int32_t>(static_cast<float>(rects->top) * sy + 0.5f);
++        rects->bottom = static_cast<int32_t>(static_cast<float>(rects->bottom) * sy + 0.5f);
++        rects++;
++        count--;
++    }
++    return *this;
++}
++
++const Region Region::merge(const Rect& rhs) const { return operation(rhs, op_or); }
++const Region Region::mergeExclusive(const Rect& rhs) const { return operation(rhs, op_xor); }
++const Region Region::intersect(const Rect& rhs) const { return operation(rhs, op_and); }
++const Region Region::subtract(const Rect& rhs) const { return operation(rhs, op_nand); }
++const Region Region::operation(const Rect& rhs, uint32_t op) const {
++    Region result;
++    boolean_operation(op, result, *this, rhs);
++    return result;
++}
++
++const Region Region::merge(const Region& rhs) const { return operation(rhs, op_or); }
++const Region Region::mergeExclusive(const Region& rhs) const { return operation(rhs, op_xor); }
++const Region Region::intersect(const Region& rhs) const { return operation(rhs, op_and); }
++const Region Region::subtract(const Region& rhs) const { return operation(rhs, op_nand); }
++const Region Region::operation(const Region& rhs, uint32_t op) const {
++    Region result;
++    boolean_operation(op, result, *this, rhs);
++    return result;
++}
++
++const Region Region::translate(int x, int y) const {
++    Region result;
++    translate(result, *this, x, y);
++    return result;
++}
++
++Region& Region::orSelf(const Region& rhs, int dx, int dy) { return operationSelf(rhs, dx, dy, op_or); }
++Region& Region::xorSelf(const Region& rhs, int dx, int dy) { return operationSelf(rhs, dx, dy, op_xor); }
++Region& Region::andSelf(const Region& rhs, int dx, int dy) { return operationSelf(rhs, dx, dy, op_and); }
++Region& Region::subtractSelf(const Region& rhs, int dx, int dy) { return operationSelf(rhs, dx, dy, op_nand); }
++Region& Region::operationSelf(const Region& rhs, int dx, int dy, uint32_t op) {
++    Region lhs(*this);
++    boolean_operation(op, *this, lhs, rhs, dx, dy);
++    return *this;
++}
++
++const Region Region::merge(const Region& rhs, int dx, int dy) const { return operation(rhs, dx, dy, op_or); }
++const Region Region::mergeExclusive(const Region& rhs, int dx, int dy) const { return operation(rhs, dx, dy, op_xor); }
++const Region Region::intersect(const Region& rhs, int dx, int dy) const { return operation(rhs, dx, dy, op_and); }
++const Region Region::subtract(const Region& rhs, int dx, int dy) const { return operation(rhs, dx, dy, op_nand); }
++const Region Region::operation(const Region& rhs, int dx, int dy, uint32_t op) const {
++    Region result;
++    boolean_operation(op, result, *this, rhs, dx, dy);
++    return result;
++}
++
++class Region::rasterizer : public region_operator<Rect>::region_rasterizer {
++    Rect bounds;
++    Vector<Rect>& storage;
++    Rect* head;
++    Rect* tail;
++    Vector<Rect> span;
++    Rect* cur;
++public:
++    explicit rasterizer(Region& reg)
++        : bounds(INT_MAX, 0, INT_MIN, 0), storage(reg.mStorage), head(), tail(), cur() {
++        storage.clear();
++    }
++
++    virtual ~rasterizer();
++    virtual void operator()(const Rect& rect);
++
++private:
++    template<typename T>
++    static inline T min(T rhs, T lhs) { return rhs < lhs ? rhs : lhs; }
++    template<typename T>
++    static inline T max(T rhs, T lhs) { return rhs > lhs ? rhs : lhs; }
++
++    void flushSpan();
++};
++
++Region::rasterizer::~rasterizer() {
++    if (span.size()) {
++        flushSpan();
++    }
++    if (storage.size()) {
++        bounds.top = storage[0].top;
++        bounds.bottom = storage.top().bottom;
++        if (storage.size() == 1) {
++            storage.clear();
++        }
++    } else {
++        bounds.left = 0;
++        bounds.right = 0;
++    }
++    storage.push(bounds);
++}
++
++void Region::rasterizer::operator()(const Rect& rect) {
++    if (span.size()) {
++        if (cur->top != rect.top) {
++            flushSpan();
++        } else if (cur->right == rect.left) {
++            cur->right = rect.right;
++            return;
++        }
++    }
++    span.push(rect);
++    cur = span.editArray() + (span.size() - 1);
++}
++
++void Region::rasterizer::flushSpan() {
++    bool merge = false;
++    if (tail - head == ssize_t(span.size())) {
++        Rect const* p = span.array();
++        Rect const* q = head;
++        if (p->top == q->bottom) {
++            merge = true;
++            while (q != tail) {
++                if ((p->left != q->left) || (p->right != q->right)) {
++                    merge = false;
++                    break;
++                }
++                p++;
++                q++;
++            }
++        }
++    }
++    if (merge) {
++        const int bottom = span[0].bottom;
++        Rect* r = head;
++        while (r != tail) {
++            r->bottom = bottom;
++            r++;
++        }
++    } else {
++        bounds.left = min(span[0].left, bounds.left);
++        bounds.right = max(span.top().right, bounds.right);
++        storage.appendVector(span);
++        tail = storage.editArray() + storage.size();
++        head = tail - span.size();
++    }
++    span.clear();
++}
++
++bool Region::validate(const Region& reg, const char* name, bool silent) {
++    if (reg.mStorage.isEmpty()) {
++        ALOGE_IF(!silent, "%s: mStorage is empty, which is never valid", name);
++        return false;
++    }
++
++    bool result = true;
++    const_iterator cur = reg.begin();
++    const_iterator const tail = reg.end();
++    const_iterator prev = cur;
++    Rect b(*prev);
++    while (cur != tail) {
++        if (cur->isValid() == false) {
++            if (*cur != Rect::INVALID_RECT) {
++                ALOGE_IF(!silent, "%s: region contains an invalid Rect", name);
++                result = false;
++            }
++        }
++        if (cur->right > region_operator<Rect>::max_value) {
++            ALOGE_IF(!silent, "%s: rect->right > max_value", name);
++            result = false;
++        }
++        if (cur->bottom > region_operator<Rect>::max_value) {
++            ALOGE_IF(!silent, "%s: rect->bottom > max_value", name);
++            result = false;
++        }
++        if (prev != cur) {
++            b.left   = b.left   < cur->left   ? b.left   : cur->left;
++            b.top    = b.top    < cur->top    ? b.top    : cur->top;
++            b.right  = b.right  > cur->right  ? b.right  : cur->right;
++            b.bottom = b.bottom > cur->bottom ? b.bottom : cur->bottom;
++            if ((*prev < *cur) == false) {
++                ALOGE_IF(!silent, "%s: region's Rects not sorted", name);
++                result = false;
++            }
++            if (cur->top == prev->top) {
++                if (cur->bottom != prev->bottom) {
++                    result = false;
++                } else if (cur->left < prev->right) {
++                    result = false;
++                }
++            } else if (cur->top < prev->bottom) {
++                result = false;
++            }
++            prev = cur;
++        }
++        cur++;
++    }
++    if (b != reg.getBounds()) {
++        result = false;
++    }
++    if (reg.mStorage.size() == 2) {
++        result = false;
++    }
++    return result;
++}
++
++void Region::boolean_operation(uint32_t op, Region& dst,
++        const Region& lhs, const Region& rhs, int dx, int dy) {
++    size_t lhs_count;
++    Rect const * const lhs_rects = lhs.getArray(&lhs_count);
++
++    size_t rhs_count;
++    Rect const * const rhs_rects = rhs.getArray(&rhs_count);
++
++    region_operator<Rect>::region lhs_region(lhs_rects, lhs_count);
++    region_operator<Rect>::region rhs_region(rhs_rects, rhs_count, dx, dy);
++    region_operator<Rect> operation(op, lhs_region, rhs_region);
++    {
++        rasterizer r(dst);
++        operation(r);
++    }
++}
++
++void Region::boolean_operation(uint32_t op, Region& dst,
++        const Region& lhs, const Rect& rhs, int dx, int dy) {
++    if (!rhs.isValid() && rhs != Rect::INVALID_RECT) {
++        ALOGE("Region::boolean_operation(op=%d) invalid Rect={%d,%d,%d,%d}",
++                op, rhs.left, rhs.top, rhs.right, rhs.bottom);
++        return;
++    }
++
++    size_t lhs_count;
++    Rect const * const lhs_rects = lhs.getArray(&lhs_count);
++
++    region_operator<Rect>::region lhs_region(lhs_rects, lhs_count);
++    region_operator<Rect>::region rhs_region(&rhs, 1, dx, dy);
++    region_operator<Rect> operation(op, lhs_region, rhs_region);
++    {
++        rasterizer r(dst);
++        operation(r);
++    }
++}
++
++void Region::boolean_operation(uint32_t op, Region& dst,
++        const Region& lhs, const Region& rhs) {
++    boolean_operation(op, dst, lhs, rhs, 0, 0);
++}
++
++void Region::boolean_operation(uint32_t op, Region& dst,
++        const Region& lhs, const Rect& rhs) {
++    boolean_operation(op, dst, lhs, rhs, 0, 0);
++}
++
++void Region::translate(Region& reg, int dx, int dy) {
++    if ((dx || dy) && !reg.isEmpty()) {
++        size_t count = reg.mStorage.size();
++        Rect* rects = reg.mStorage.editArray();
++        while (count) {
++            rects->offsetBy(dx, dy);
++            rects++;
++            count--;
++        }
++    }
++}
++
++void Region::translate(Region& dst, const Region& reg, int dx, int dy) {
++    dst = reg;
++    translate(dst, dx, dy);
++}
++
++size_t Region::getFlattenedSize() const {
++    return sizeof(uint32_t) + mStorage.size() * sizeof(Rect);
++}
++
++status_t Region::flatten(void* buffer, size_t size) const {
++    if (size < getFlattenedSize()) {
++        return NO_MEMORY;
++    }
++    FlattenableUtils::write(buffer, size, static_cast<uint32_t>(mStorage.size()));
++    for (size_t i = 0; i < mStorage.size(); i++) {
++        status_t result = mStorage[i].flatten(buffer, size);
++        if (result != NO_ERROR) {
++            return result;
++        }
++        FlattenableUtils::advance(buffer, size, sizeof(Rect));
++    }
++    return NO_ERROR;
++}
++
++status_t Region::unflatten(void const* buffer, size_t size) {
++    if (size < sizeof(uint32_t)) {
++        return NO_MEMORY;
++    }
++
++    uint32_t numRects = 0;
++    FlattenableUtils::read(buffer, size, numRects);
++    if (size < numRects * sizeof(Rect)) {
++        return NO_MEMORY;
++    }
++
++    if (numRects > (UINT32_MAX / sizeof(Rect))) {
++        return NO_MEMORY;
++    }
++
++    Region result;
++    result.mStorage.clear();
++    for (size_t r = 0; r < numRects; ++r) {
++        Rect rect(Rect::EMPTY_RECT);
++        status_t status = rect.unflatten(buffer, size);
++        if (status != NO_ERROR) {
++            return status;
++        }
++        FlattenableUtils::advance(buffer, size, sizeof(Rect));
++        result.mStorage.push(rect);
++    }
++
++    if (!result.validate(result, "Region::unflatten", true)) {
++        ALOGE("Region::unflatten() failed, invalid region");
++        return BAD_VALUE;
++    }
++    mStorage = result.mStorage;
++    return NO_ERROR;
++}
++
++Region::const_iterator Region::begin() const {
++    return mStorage.array();
++}
++
++Region::const_iterator Region::end() const {
++    if (mStorage.isEmpty()) return mStorage.array();
++    size_t numRects = isRect() ? 1 : mStorage.size() - 1;
++    return mStorage.array() + numRects;
++}
++
++Rect const* Region::getArray(size_t* count) const {
++    if (count) *count = static_cast<size_t>(end() - begin());
++    return begin();
++}
++
++void Region::dump(std::string& out, const char* what, uint32_t /* flags */) const {
++    const_iterator head = begin();
++    const_iterator const tail = end();
++    StringAppendF(&out, "  Region %s (this=%p, count=%" PRIdPTR ")\n", what, this, tail - head);
++    while (head != tail) {
++        StringAppendF(&out, "    [%3d, %3d, %3d, %3d]\n", head->left, head->top, head->right,
++                      head->bottom);
++        ++head;
++    }
++}
++
++void Region::dump(const char* what, uint32_t /* flags */) const {
++    const_iterator head = begin();
++    const_iterator const tail = end();
++    ALOGD("  Region %s (this=%p, count=%" PRIdPTR ")\n", what, this, tail - head);
++    while (head != tail) {
++        ALOGD("    [%3d, %3d, %3d, %3d]\n",
++              head->left, head->top, head->right, head->bottom);
++        head++;
++    }
++}
++
++}; // namespace android
+diff --git a/libshims/xlog/Android.mk b/libshims/xlog/Android.mk
+index 8c15a8e..0a393c3 100644
+--- a/libshims/xlog/Android.mk
++++ b/libshims/xlog/Android.mk
+@@ -15,5 +15,4 @@ LOCAL_SHARED_LIBRARIES := liblog
+ 
+ LOCAL_MODULE := libshim_xlog
+ 
+-LOCAL_PROPRIETARY_MODULE := true
+ include $(BUILD_SHARED_LIBRARY)
+diff --git a/lineage_grandppltedx.mk b/lineage_grandppltedx.mk
+index 0441ac2..c324b65 100644
+--- a/lineage_grandppltedx.mk
++++ b/lineage_grandppltedx.mk
+@@ -26,7 +26,7 @@ TARGET_BOOTANIMATION_TEXTURE_CACHE := true
+ PRODUCT_DEVICE := grandppltedx
+ PRODUCT_NAME := lineage_grandppltedx
+ PRODUCT_BRAND := samsung
+-PRODUCT_MODEL := SM-G532G
++PRODUCT_MODEL := SM-G532M
+ PRODUCT_MANUFACTURER := samsung
+ 
+ PRODUCT_GMS_CLIENTID_BASE := android-samsung
+diff --git a/mtk/graphics/gui_ext/lib/Android.bp b/mtk/graphics/gui_ext/lib/Android.bp
+index 7b636ef..daf3a9d 100644
+--- a/mtk/graphics/gui_ext/lib/Android.bp
++++ b/mtk/graphics/gui_ext/lib/Android.bp
+@@ -30,4 +30,7 @@ cc_library_shared {
+         "device/samsung/grandppltedx/mtk/graphics/gralloc_extra/include",
+         "device/samsung/grandppltedx/mtk/graphics/ui_ext/inc",
+     ],
++    cflags: [
++        "-DDO_NOT_CHECK_MANUAL_BINDER_INTERFACES",
++    ],
+ }
+diff --git a/mtk/graphics/ui_ext/lib/Android.bp b/mtk/graphics/ui_ext/lib/Android.bp
+index f60a2f1..57a2474 100644
+--- a/mtk/graphics/ui_ext/lib/Android.bp
++++ b/mtk/graphics/ui_ext/lib/Android.bp
+@@ -29,5 +29,9 @@ cc_library_shared {
+         "external/skia/include/config",
+     ],
+ 
++    cflags: [
++        "-DDO_NOT_CHECK_MANUAL_BINDER_INTERFACES",
++    ],
++
+ 	soc_specific: true,
+ }
+diff --git a/mtk/power/Android.mk b/mtk/power/Android.mk
+index e2e3346..2097dbe 100644
+--- a/mtk/power/Android.mk
++++ b/mtk/power/Android.mk
+@@ -16,7 +16,7 @@ LOCAL_PATH := $(call my-dir)
+ 
+ include $(CLEAR_VARS)
+ 
+-LOCAL_MODULE := power.$(TARGET_BOARD_PLATFORM)
++LOCAL_MODULE := power.mt6735
+ LOCAL_MODULE_RELATIVE_PATH := hw
+ LOCAL_SRC_FILES := power.c
+ LOCAL_PROPRIETARY_MODULE := true
+diff --git a/mtk/power/power.c b/mtk/power/power.c
+index 1dcbc84..e154bfa 100644
+--- a/mtk/power/power.c
++++ b/mtk/power/power.c
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <errno.h>
++#include <stdio.h>
+ #include <string.h>
+ #include <stdlib.h>
+ #include <sys/types.h>
+@@ -28,15 +29,9 @@
+ #include <hardware/hardware.h>
+ #include <hardware/power.h>
+ 
+-static void power_init(struct power_module *module)
+-{
+-	if (module)
+-		ALOGI("%s", __func__);
+-}
+-
+-static void power_set_interactive(struct power_module *module __unused, int on __unused) {}
++static char tsp_enable_path[128] = {0};
+ 
+-int sysfs_write(char* path, char* s) {
++static int sysfs_write(const char* path, const char* s) {
+ 	char buf[80];
+ 	int len;
+ 	int ret = 0;
+@@ -59,11 +54,68 @@ int sysfs_write(char* path, char* s) {
+ 	return ret;
+ }
+ 
++static void find_tsp_enable_path(void) {
++	char name_path[128];
++	char name_buf[64];
++	int i, fd;
++	ssize_t n;
++
++	if (tsp_enable_path[0] != '\0')
++		return;
++
++	for (i = 0; i < 16; i++) {
++		snprintf(name_path, sizeof(name_path), "/sys/class/input/input%d/name", i);
++		fd = open(name_path, O_RDONLY);
++		if (fd < 0)
++			continue;
++		n = read(fd, name_buf, sizeof(name_buf) - 1);
++		close(fd);
++		if (n > 0) {
++			name_buf[n] = '\0';
++			if (strstr(name_buf, "sec_touchscreen") != NULL) {
++				snprintf(tsp_enable_path, sizeof(tsp_enable_path),
++						"/sys/class/input/input%d/enabled", i);
++				ALOGI("Found sec_touchscreen control node: %s", tsp_enable_path);
++				return;
++			}
++		}
++	}
++
++	if (access("/sys/class/sec/tsp/input/enabled", W_OK) == 0) {
++		snprintf(tsp_enable_path, sizeof(tsp_enable_path),
++				"/sys/class/sec/tsp/input/enabled");
++		ALOGI("Using fallback sec_touchscreen control node: %s", tsp_enable_path);
++	}
++}
++
++static void power_init(struct power_module *module)
++{
++	if (module)
++		ALOGI("%s", __func__);
++	find_tsp_enable_path();
++}
++
++/*
++ * Suspend/resume sec_touchscreen (bt541_ts) when the display turns off/on.
++ * Without this, the touch controller stays powered in sleep and generates
++ * continuous EINT 62 wake storms that prevent Deep Sleep.
++ */
++static void power_set_interactive(struct power_module *module __unused, int on)
++{
++	find_tsp_enable_path();
++	if (tsp_enable_path[0] != '\0') {
++		sysfs_write(tsp_enable_path, on ? "1" : "0");
++	}
++}
++
+ static void power_set_feature(struct power_module *module __unused, feature_t feature, int state)
+ {
+ #ifdef TAP_TO_WAKE_NODE
+ 	if (feature == POWER_FEATURE_DOUBLE_TAP_TO_WAKE)
+ 		sysfs_write(TAP_TO_WAKE_NODE, state ? "1" : "0");
++#else
++	(void)feature;
++	(void)state;
+ #endif
+ }
+ 
+@@ -118,4 +170,4 @@ struct power_module HAL_MODULE_INFO_SYM = {
+ 	.setInteractive = power_set_interactive,
+ 	.setFeature = power_set_feature,
+ 	.powerHint = power_hint
+-};
+\ No newline at end of file
++};
+diff --git a/rootdir/Android.mk b/rootdir/Android.mk
+index 5c37728..d0dacdf 100644
+--- a/rootdir/Android.mk
++++ b/rootdir/Android.mk
+@@ -63,6 +63,7 @@ LOCAL_MODULE_TAGS       := optional
+ LOCAL_MODULE_CLASS      := ETC
+ LOCAL_SRC_FILES         := ueventd.mt6735.rc
+ LOCAL_MODULE_PATH       := $(TARGET_OUT_VENDOR)
++LOCAL_POST_INSTALL_CMD  := ln -sf etc/firmware $(TARGET_OUT_VENDOR)/firmware
+ include $(BUILD_PREBUILT)
+ 
+ include $(CLEAR_VARS)
+diff --git a/rootdir/fstab.mt6735 b/rootdir/fstab.mt6735
+index dc66feb..3e6cb45 100644
+--- a/rootdir/fstab.mt6735
++++ b/rootdir/fstab.mt6735
+@@ -1,27 +1,24 @@
+-# 1 "vendor/mediatek/proprietary/hardware/fstab/mt6735/fstab.in"
+-# 1 "<built-in>"
+-# 1 "<command-line>"
+-# 1 "/usr/include/stdc-predef.h" 1 3 4
+-# 1 "<command-line>" 2
+-# 1 "vendor/mediatek/proprietary/hardware/fstab/mt6735/fstab.in"
++# Android fstab file for Samsung Galaxy Grand Prime+ / J2 Prime (SM-G532M / MT6737T)
++# Vendor is built inside /system/vendor (TARGET_COPY_OUT_VENDOR := system/vendor)
++#
++#<src>                                                         <mnt_point> <type> <mnt_flags and options>                                            <fs_mgr_flags>
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/system   /system     ext4   ro                                                                 wait,first_stage_mount
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/userdata /data       ext4   noatime,noauto_da_alloc,discard,journal_async_commit               wait,latemount
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/userdata /data       f2fs   noatime,inline_xattr                                               wait,latemount
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/cache    /cache      ext4   noatime,noauto_da_alloc,discard,journal_async_commit               wait
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/cache    /cache      f2fs   noatime,inline_xattr                                               wait,check
+ 
+-#                       <src>                                 <mnt_point> <type> <mnt_flags and options> <fs_mgr_flags>
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/protect1 /protect_f  ext4   noauto_da_alloc,commit=1,nodelalloc                                wait
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/protect2 /protect_s  ext4   noauto_da_alloc,commit=1,nodelalloc                                wait
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/nvdata   /nvdata     ext4   noauto_da_alloc,discard                                            wait
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/EFS      /efs        ext4   noauto_da_alloc,discard                                            wait
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/nvram    /nvram      emmc   defaults                                                           defaults
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/boot     /boot       emmc   defaults                                                           defaults
++/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/recovery /recovery   emmc   defaults                                                           defaults
+ 
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/system   /system     ext4 ro wait,first_stage_mount
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/cache   /vendor     ext4 ro wait,first_stage_mount
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/userdata /data       ext4 noatime,noauto_da_alloc,discard,journal_async_commit wait,latemount
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/userdata /data       f2fs noatime,inline_xattr wait,latemount
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/hidden    /cache      ext4 noatime,noauto_da_alloc,discard,journal_async_commit wait
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/hidden    /cache      f2fs noatime,inline_xattr wait,check
++# ZRAM swap (768 MiB LZ4 = 50% of 1.5 GB RAM, optimal for Android 11 Go)
++/dev/block/zram0                                               none        swap   defaults                                                           zramsize=805306368,max_comp_streams=4
+ 
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/protect1 /protect_f  ext4 noauto_da_alloc,commit=1,nodelalloc wait
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/protect2 /protect_s  ext4 noauto_da_alloc,commit=1,nodelalloc wait
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/nvdata   /nvdata     ext4 noauto_da_alloc,discard wait
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/EFS      /efs        ext4 noauto_da_alloc,discard wait
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/nvram    /nvram      emmc defaults defaults
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/boot     /boot       emmc defaults defaults
+-/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/recovery /recovery   emmc defaults defaults
+-
+-/devices/mtk-msdc.0/11240000.msdc1/mmc_host/mmc*               auto        auto defaults voldmanaged=sdcard1:auto
+-
+-/devices/platform/mt_usb/musb-hdrc.0.auto/usb*                 auto        auto defaults voldmanaged=usb:auto
++# External storage (MicroSD & USB OTG)
++/devices/mtk-msdc.0/11240000.msdc1/mmc_host/mmc*               auto        auto   defaults                                                           voldmanaged=sdcard1:auto,encryptable=userdata
++/devices/platform/mt_usb/musb-hdrc.0.auto/usb*                 auto        auto   defaults                                                           voldmanaged=usb:auto
+diff --git a/rootdir/init.mt6735.rc b/rootdir/init.mt6735.rc
+index 6a7fac7..4d57bdd 100644
+--- a/rootdir/init.mt6735.rc
++++ b/rootdir/init.mt6735.rc
+@@ -83,13 +83,28 @@ on fs
+     mount_all /vendor/etc/fstab.mt6735 --early
+ 
+ on late-fs
++    # Ensure GPU & display nodes are accessible before SurfaceFlinger & Gralloc start
++    chmod 0666 /dev/mali0
++    chown system graphics /dev/mali0
++    chmod 0660 /dev/graphics/fb0
++    chown system graphics /dev/graphics/fb0
++    chmod 0660 /dev/mtk_disp_mgr
++    chown system graphics /dev/mtk_disp_mgr
++    chmod 0660 /dev/mtkfb_vsync
++    chown system graphics /dev/mtkfb_vsync
++    chmod 0660 /dev/sw_sync
++    chown system graphics /dev/sw_sync
++    chmod 0444 /dev/m4u
++    chmod 0640 /dev/mtk_cmdq
++    chown system system /dev/mtk_cmdq
++
+     # Start services for bootanim
+     start servicemanager
+-    start surfaceflinger
+-    start bootanim
+-
+     start vendor.configstore-hal
+     start vendor.gralloc-2-0
++    start vendor.hwcomposer-2-1
++    start surfaceflinger
++    start bootanim
+ 
+     # Wait for hwservicemanager ready since fsck might be triggered in mount_all --late
+     # In such case, init won't responce the property_set from hwservicemanager and then
+@@ -100,6 +115,14 @@ on late-fs
+     mount_all /vendor/etc/fstab.mt6735 --late
+     exec /system/bin/tune2fs -O has_journal -u 10010 -r 4096 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/userdata
+ 
++    # Enable ZRAM LZ4 swap for 1.5 GB RAM Android 11 Go
++    write /sys/block/zram0/comp_algorithm lz4
++    swapon_all /vendor/etc/fstab.mt6735
++
++    # Allow PowerHAL to suspend/resume sec_touchscreen (bt541_ts) on screen off/on
++    chown system system /sys/class/sec/tsp/input/enabled
++    chmod 0664 /sys/class/sec/tsp/input/enabled
++
+ on post-fs
+     # Support legacy paths
+     symlink /sdcard /storage/sdcard0
+@@ -835,7 +858,7 @@ on property:sys.boot_completed=1
+     write /sys/devices/system/cpu/cpu1/online 0
+     write /sys/devices/system/cpu/cpu2/online 0
+     write /sys/devices/system/cpu/cpu3/online 0
+-    write /sys/block/mmcblk0/queue/scheduler cfq
++    write /sys/block/mmcblk0/queue/scheduler fiops
+     write /proc/hps/enabled 1
+     write /proc/bootprof 0
+     write /proc/hps/input_boost_enabled 0
+@@ -1001,18 +1024,13 @@ service vendor.guiext-server /vendor/bin/guiext-server
+     user system
+     group system graphics
+ 
+-# LPM
+-on property:ro.bootmode=charger
+-    mount ext4 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/system /system support_scfs wait ro
+-
+-on property:ro.bootmode=charger
+-    wait /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/EFS
+-    mount ext4 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/EFS /efs nosuid nodev noatime noauto_da_alloc,discard,journal_async_commit
++# Offline charging mode (native Android 11 charger; replaces broken Marshmallow lpm)
++on charger
++    class_start charger
+ 
+-on property:ro.bootmode=charger
+-    class_start sec-charger
+-
+-service vendor.lpm /vendor/bin/lpm
+-    class sec-charger
++service charger /system/bin/charger
++    class charger
++    user system
++    group system graphics input
++    capabilities SYS_BOOT
+     seclabel u:r:charger:s0
+-    critical
+diff --git a/rootdir/init.mt6735.usb.rc b/rootdir/init.mt6735.usb.rc
+index 9d84844..ff0348e 100644
+--- a/rootdir/init.mt6735.usb.rc
++++ b/rootdir/init.mt6735.usb.rc
+@@ -36,6 +36,16 @@ on boot
+     write /sys/class/android_usb/android0/iSerial ${ro.serialno}
+     write /sys/class/android_usb/android0/f_mass_storage/inquiry_string "Samsung"
+ 
++on property:sys.usb.config=adb
++    stop adbd
++    write /sys/class/android_usb/android0/enable 0
++    write /sys/class/android_usb/android0/idVendor 04e8
++    write /sys/class/android_usb/android0/idProduct 6860
++    write /sys/class/android_usb/android0/functions mtp,adb
++    write /sys/class/android_usb/android0/enable 1
++    start adbd
++    setprop sys.usb.state ${sys.usb.config}
++
+ on property:sys.usb.config=mtp
+     write /sys/class/android_usb/android0/enable 0
+     write /sys/class/android_usb/android0/idVendor 04e8
+diff --git a/rootdir/ueventd.mt6735.rc b/rootdir/ueventd.mt6735.rc
+index ad17e58..589b125 100644
+--- a/rootdir/ueventd.mt6735.rc
++++ b/rootdir/ueventd.mt6735.rc
+@@ -116,6 +116,13 @@
+ 
+ # Mali node
+ /dev/mali                 0666   system     graphics
++/dev/mali0                0666   system     graphics
++/dev/graphics/fb0         0660   system     graphics
++/dev/mtk_disp_mgr         0660   system     graphics
++/dev/mtkfb_vsync          0660   system     graphics
++/dev/sw_sync              0660   system     graphics
++/dev/m4u                  0444   system     media
++/dev/mtk_cmdq             0640   system     system
+ 
+ # Change ION driver permission
+ /dev/ion                  0666   system     graphics
+diff --git a/sepolicy/file_contexts b/sepolicy/file_contexts
+index c2398dd..1fc2713 100644
+--- a/sepolicy/file_contexts
++++ b/sepolicy/file_contexts
+@@ -496,3 +496,7 @@
+ 
+ #fat on nand image
+ /fat(/.*)?  u:object_r:fon_image_data_file:s0
++
++# Same-process HAL shims loaded by libGLES_mali.so
++/(vendor|system/vendor)/lib/libshim_region\.so    u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib/libshim_bionic\.so    u:object_r:same_process_hal_file:s0
+diff --git a/vendor_prop.mk b/vendor_prop.mk
+index 651d26f..b5e3972 100644
+--- a/vendor_prop.mk
++++ b/vendor_prop.mk
+@@ -18,8 +18,8 @@ PRODUCT_PROPERTY_OVERRIDES += \
+     persist.sys.dun.override=0 \
+     persist.service.acm.enable=0 \
+     persist.sys.usb.config=mtp,adb \
+-    persist.sys.display.clearMotion=0
+-    ro.kernel.android.checkjni=0 \
++    persist.sys.display.clearMotion=0 \
++    ro.kernel.android.checkjni=0
+ 
+ # Dalvik / hwui
+ PRODUCT_PROPERTY_OVERRIDES += \
+@@ -58,11 +58,11 @@ PRODUCT_PROPERTY_OVERRIDES += \
+     mediatek.wlan.ctia=0 \
+     wifi.tethering.interface=ap0 \
+     wifi.direct.interface=p2p0 \
+-    mediatek.wlan.chip=CONSYS_MT6735
++    mediatek.wlan.chip=CONSYS_MT6735 \
+     mediatek.wlan.module.postfix=_consys_mt6735 \
+     persist.mtk.wcn.combo.chipid=-1 \
+     service.wcn.driver.ready=no \
+-    service.wcn.coredump.mode=0 \
++    service.wcn.coredump.mode=0
+ 
+ # FRP
+ PRODUCT_PROPERTY_OVERRIDES += \
+@@ -74,7 +74,7 @@ PRODUCT_PROPERTY_OVERRIDES += \
+     vendor.rild.libpath2=/vendor/lib/libsec-ril-dsds.so \
+     rild.libargs=-d /dev/ttyC0 \
+     ro.ril.telephony.mqanelements=6 \
+-    ro.telephony.default_network=9
++    ro.telephony.default_network=9 \
+     ro.boot.opt_lte_support=1 \
+     telephony.lteOnGsmDevice=1 \
+     telephony.lteOnCdmaDevice=0

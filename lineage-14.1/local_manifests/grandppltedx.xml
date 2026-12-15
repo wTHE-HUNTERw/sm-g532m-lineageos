@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <!--
+        Local manifest for Samsung Galaxy J2 Prime / Grand Prime+ (SM-G532F/G/M/MT)
+        Codename: grandppltedx (MT6737T)
+        XDA Thread: https://xdaforums.com/t/rom-g532x-7-1-2-beta-lineageos-14-1-for-galaxy-j2-prime.3946388/
+        Maintainer: almondnguyen
+
+        Nota sobre ramas:
+        - Por defecto se usa la rama "cm-14.1" (rama principal oficial de los repos de almondnguyen).
+        - Existen también ramas experimentales "cm-14.1-g" en device y kernel con correcciones
+          posteriores (p. ej. audio por jack 3.5mm, SELinux enforcing, DSDS, OPP 1.45GHz).
+          Si deseas probarlas, cambia revision="cm-14.1" a revision="cm-14.1-g" en device y kernel.
+    -->
+
+    <!-- Device, Kernel & Vendor Trees (almondnguyen) -->
+    <!-- Usamos cm-14.1-g en device y kernel: incluye todas las mejoras de cm-14.1 mas
+         correcciones clave para jack 3.5mm, CPU DVFS (bateria), deep sleep EINT, SELinux y USB. -->
+    <project path="device/samsung/grandppltedx"
+             name="almondnguyen/android_device_samsung_grandppltedx"
+             remote="github"
+             revision="cm-14.1-g" />
+
+    <project path="kernel/samsung/grandppltedx"
+             name="almondnguyen/android_kernel_samsung_grandppltedx"
+             remote="github"
+             revision="cm-14.1-g" />
+
+    <project path="vendor/samsung/grandppltedx"
+             name="almondnguyen/android_vendor_samsung_grandppltedx"
+             remote="github"
+             revision="cm-14.1" />
+
+    <!-- Dependencias Samsung / LineageOS requeridas por device.mk -->
+    <project path="hardware/samsung"
+             name="LineageOS/android_hardware_samsung"
+             remote="github"
+             revision="cm-14.1" />
+
+    <project path="external/stlport"
+             name="LineageOS/android_external_stlport"
+             remote="github"
+             revision="cm-14.1" />
+
+    <project path="packages/apps/SamsungServiceMode"
+             name="LineageOS/android_packages_apps_SamsungServiceMode"
+             remote="github"
+             revision="cm-14.1" />
+</manifest>

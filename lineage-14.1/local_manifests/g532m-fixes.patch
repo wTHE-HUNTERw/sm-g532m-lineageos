@@ -1,0 +1,504 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index 750df71..d6f0306 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -68,6 +68,11 @@ PRODUCT_SHIPPING_API_LEVEL := 23
+ # Backlight
+ BACKLIGHT_PATH := /sys/class/leds/lcd-backlight/brightness
+ 
++# Offline charging (healthd charger mode)
++BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charging
++BOARD_CHARGER_ENABLE_SUSPEND := true
++BOARD_CHARGER_SHOW_PERCENTAGE := true
++
+ # Sensors
+ TARGET_NO_SENSOR_PERMISSION_CHECK := true
+ 
+@@ -106,11 +111,13 @@ BOARD_SUPPRESS_SECURE_ERASE := true
+ 
+ # Kernel
+ BOARD_CUSTOM_BOOTIMG := true
++BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
+ 
+ BOARD_KERNEL_IMAGE_NAME := zImage
+ TARGET_KERNEL_SOURCE    := kernel/samsung/grandppltedx
+ TARGET_KERNEL_CONFIG += \
+     mt6737t-grandpplte_defconfig
++TARGET_PREBUILT_DTB     := $(DEVICE_PATH)/dt.img
+ 
+ BOARD_KERNEL_CMDLINE  := bootopt=64S3,32N2,32N2 androidboot.selinux=permissive
+ BOARD_KERNEL_BASE     := 0x3fffc000
+@@ -128,7 +135,8 @@ BOARD_MKBOOTIMG_ARGS := \
+ 	--ramdisk_offset $(BOARD_RAMDISK_OFFSET) \
+ 	--second_offset $(BOARD_SECOND_OFFSET) \
+ 	--tags_offset $(BOARD_TAGS_OFFSET) \
+-	--board $(BOARD_NAME)
++	--board $(BOARD_NAME) \
++	--dt $(TARGET_PREBUILT_DTB)
+ 
+ # CMHW
+ BOARD_USES_LINEAGE_HARDWARE := true
+diff --git a/configs/audio/audio_policy.conf b/configs/audio/audio_policy.conf
+index 1e27e16..0739dbb 100644
+--- a/configs/audio/audio_policy.conf
++++ b/configs/audio/audio_policy.conf
+@@ -15,13 +15,6 @@ audio_hw_modules {
+         devices AUDIO_DEVICE_OUT_EARPIECE|AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_WIRED_HEADSET|AUDIO_DEVICE_OUT_WIRED_HEADPHONE|AUDIO_DEVICE_OUT_AUX_DIGITAL|AUDIO_DEVICE_OUT_ANLG_DOCK_HEADSET|AUDIO_DEVICE_OUT_DGTL_DOCK_HEADSET|AUDIO_DEVICE_OUT_ALL_SCO|AUDIO_DEVICE_OUT_FM|AUDIO_DEVICE_OUT_DEFAULT
+         flags AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_DEEP_BUFFER
+       }
+-      fast {
+-        sampling_rates 48000
+-        channel_masks AUDIO_CHANNEL_OUT_STEREO
+-        formats AUDIO_FORMAT_PCM_16_BIT
+-        devices AUDIO_DEVICE_OUT_EARPIECE|AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_WIRED_HEADSET|AUDIO_DEVICE_OUT_WIRED_HEADPHONE
+-        flags AUDIO_OUTPUT_FLAG_FAST
+-      }
+     }
+     inputs {
+       primary {
+@@ -110,3 +103,4 @@ audio_hw_modules {
+       }
+     }
+   }
++}
+diff --git a/configs/media/media_codecs.xml b/configs/media/media_codecs.xml
+index cf94348..f136e3b 100644
+--- a/configs/media/media_codecs.xml
++++ b/configs/media/media_codecs.xml
+@@ -117,7 +117,7 @@ Only the three quirks included above are recognized at this point:
+             <Feature name="adaptive-playback" />
+         </MediaCodec>
+     </Decoders>
+-    <Include href="media_codecs_google_video_le.xml" />
++    <Include href="media_codecs_google_video.xml" />
+     <!-- sec sw hevc move behind google sw hevc   -->
+     <Decoders>
+         <MediaCodec name="OMX.SEC.hevc.sw.dec" type="video/hevc" >
+diff --git a/configs/media/media_profiles.xml b/configs/media/media_profiles.xml
+index a8113fb..f631bff 100644
+--- a/configs/media/media_profiles.xml
++++ b/configs/media/media_profiles.xml
+@@ -106,7 +106,7 @@
+ 
+     <EncoderProfile quality="high" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -158,7 +158,7 @@
+ 
+     <EncoderProfile quality="720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -188,7 +188,7 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -256,7 +256,7 @@
+ 
+     <EncoderProfile quality="timelapse720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -296,7 +296,7 @@
+ 
+     <EncoderProfile quality="high" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -348,7 +348,7 @@
+ 
+     <EncoderProfile quality="720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -378,7 +378,7 @@
+ 
+     <EncoderProfile quality="timelapsehigh" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -446,7 +446,7 @@
+ 
+     <EncoderProfile quality="timelapse720p" fileFormat="mp4" duration="30">
+       <Video codec="h264"
+-             bitRate="12000000"
++             bitRate="8000000"
+              width="1280"
+              height="720"
+              frameRate="30" />
+@@ -482,7 +482,7 @@
+                  codec cap
+     -->
+     <VideoEncoderCap name="h264" enabled="true"
+-        minBitRate="64000" maxBitRate="17000000"
++        minBitRate="64000" maxBitRate="12000000"
+         minFrameWidth="176" maxFrameWidth="1920"
+         minFrameHeight="144" maxFrameHeight="1080"
+         minFrameRate="1" maxFrameRate="30" />
+diff --git a/init/init_grandpplte.cpp b/init/init_grandpplte.cpp
+index 3435e86..db5225e 100644
+--- a/init/init_grandpplte.cpp
++++ b/init/init_grandpplte.cpp
+@@ -28,6 +28,7 @@
+ #include <stdlib.h>
+ #include <stdio.h>
+ 
++#include <string>
+ #include <string.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+@@ -43,45 +44,80 @@
+ #define SERIAL_NUMBER_FILE "/efs/FactoryApp/serial_no"
+ #define SIMSLOT_FILE "/proc/simslot_count"
+ 
++static void property_override(char const prop[], char const value[]) {
++    prop_info *pi = (prop_info*) __system_property_find(prop);
++    if (pi) {
++        __system_property_update(pi, value, strlen(value));
++    } else {
++        property_set(prop, value);
++    }
++}
++
+ int read_integer(const char* filename) {
+-	int retval;
+-	FILE * file;
+-
+-	/* open the file */
+-	if (!(file = fopen(filename, "r"))) {
+-		return -1;
+-	}
+-	/* read the value from the file */
+-	fscanf(file, "%d", &retval);
+-	fclose(file);
+-
+-	return retval;
++    int retval = -1;
++    FILE * file;
++
++    /* open the file */
++    if (!(file = fopen(filename, "r"))) {
++        return -1;
++    }
++    /* read the value from the file */
++    if (fscanf(file, "%d", &retval) != 1) {
++        retval = -1;
++    }
++    fclose(file);
++
++    return retval;
+ }
+ 
+ void init_dual() {
+-    property_set("ro.multisim.set_audio_params", "true");
+-    property_set("ro.multisim.simslotcount", "2");
+-    property_set("persist.radio.multisim.config", "dsds");
++    property_override("ro.multisim.set_audio_params", "true");
++    property_override("ro.multisim.simslotcount", "2");
++    property_override("persist.radio.multisim.config", "dsds");
+ }
+ 
+ void init_single() {
+-    property_set("ro.multisim.set_audio_params", "true");
+-    property_set("ro.multisim.simslotcount", "1");
+-    property_set("persist.radio.multisim.config", "none");
++    property_override("ro.multisim.set_audio_params", "true");
++    property_override("ro.multisim.simslotcount", "1");
++    property_override("persist.radio.multisim.config", "none");
++}
++
++static void init_variant_properties() {
++    std::string bootloader = property_get("ro.boot.bootloader");
++
++    if (bootloader.find("G532MT") == 0) {
++        property_override("ro.product.model", "SM-G532MT");
++        property_override("ro.product.device", "grandppltedtvvj");
++        property_override("ro.product.name", "grandppltedtvvj");
++    } else if (bootloader.find("G532M") == 0) {
++        property_override("ro.product.model", "SM-G532M");
++        property_override("ro.product.device", "grandpplteub");
++        property_override("ro.product.name", "grandpplteub");
++    } else if (bootloader.find("G532F") == 0) {
++        property_override("ro.product.model", "SM-G532F");
++        property_override("ro.product.device", "grandpplteser");
++        property_override("ro.product.name", "grandpplteser");
++    } else if (bootloader.find("G532G") == 0) {
++        property_override("ro.product.model", "SM-G532G");
++        property_override("ro.product.device", "grandppltedx");
++        property_override("ro.product.name", "grandppltedx");
++    }
+ }
+ 
+ void vendor_load_properties() {
+-	int sim_count = 0;
+-
+-	/* check if the simslot count file exists */
+-	if (access(SIMSLOT_FILE, F_OK) == 0) {
+-		sim_count = read_integer(SIMSLOT_FILE);
+-	}
+-
+-	/* check whether device is dual sim */
+-	if (sim_count == 1) {
+-		init_single();
+-	} else {
+-		init_dual();
+-	}
++    int sim_count = 0;
++
++    init_variant_properties();
++
++    /* check if the simslot count file exists */
++    if (access(SIMSLOT_FILE, F_OK) == 0) {
++        sim_count = read_integer(SIMSLOT_FILE);
++    }
++
++    /* check whether device is dual sim */
++    if (sim_count == 1) {
++        init_single();
++    } else {
++        init_dual();
++    }
+ }
+diff --git a/lineage.mk b/lineage.mk
+index 9710d45..83bc612 100644
+--- a/lineage.mk
++++ b/lineage.mk
+@@ -20,7 +20,7 @@ TARGET_BOOTANIMATION_HALF_RES := true
+ PRODUCT_DEVICE := grandppltedx
+ PRODUCT_NAME := lineage_grandppltedx
+ PRODUCT_BRAND := Samsung
+-PRODUCT_MODEL := SM-G532G
++PRODUCT_MODEL := SM-G532M
+ PRODUCT_MANUFACTURER := Samsung
+ 
+ PRODUCT_GMS_CLIENTID_BASE := android-samsung
+diff --git a/power/Android.mk b/power/Android.mk
+index 3ae06db..a959e06 100644
+--- a/power/Android.mk
++++ b/power/Android.mk
+@@ -15,9 +15,8 @@
+ LOCAL_PATH := $(call my-dir)
+ include $(CLEAR_VARS)
+ 
+-LOCAL_MODULE := power.$(TARGET_BOARD_PLATFORM)
++LOCAL_MODULE := power.mt6735
+ LOCAL_MODULE_RELATIVE_PATH := hw
+-LOCAL_PROPRIETARY_MODULE :=true
+ LOCAL_SRC_FILES := power.c
+ LOCAL_SHARED_LIBRARIES := liblog libcutils libdl
+ LOCAL_MODULE_TAGS := optional
+diff --git a/power/power.c b/power/power.c
+index 58d866a..d5c26f8 100644
+--- a/power/power.c
++++ b/power/power.c
+@@ -14,12 +14,14 @@
+  * limitations under the License.
+  */
+ #include <errno.h>
++#include <stdio.h>
+ #include <string.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <fcntl.h>
+ #include <dlfcn.h>
+ #include <stdlib.h>
++#include <unistd.h>
+ 
+ #include <utils/Log.h>
+ #include <cutils/log.h>
+@@ -27,9 +29,6 @@
+ #include <hardware/hardware.h>
+ #include <hardware/power.h>
+ #include <pthread.h>
+-#include <hardware/hardware.h>
+-#include <hardware/power.h>
+-#include "power-feature.h"
+ 
+ #define LOG_TAG "MTK PowerHAL"
+ 
+@@ -73,14 +72,50 @@ static int sysfs_write(const char *path, char *s)
+     return 0;
+ }
+ 
++static char tsp_enabled_path[128] = {0};
++
++static void find_tsp_enabled_path(void)
++{
++    char name_path[128];
++    char name_buf[64];
++    int i, fd;
++    ssize_t n;
++
++    for (i = 0; i < 16; i++) {
++        snprintf(name_path, sizeof(name_path), "/sys/class/input/input%d/name", i);
++        fd = open(name_path, O_RDONLY);
++        if (fd < 0)
++            continue;
++        n = read(fd, name_buf, sizeof(name_buf) - 1);
++        close(fd);
++        if (n > 0) {
++            name_buf[n] = '\0';
++            if (strncmp(name_buf, "sec_touchscreen", 15) == 0) {
++                snprintf(tsp_enabled_path, sizeof(tsp_enabled_path),
++                         "/sys/class/input/input%d/enabled", i);
++                ALOGI("Found sec_touchscreen at %s", tsp_enabled_path);
++                return;
++            }
++        }
++    }
++    ALOGW("sec_touchscreen input device not found");
++}
++
+ static void power_init(struct power_module *module __unused)
+ {
+     ALOGI("%s", __func__);
++    find_tsp_enabled_path();
+ }
+ 
+ static void power_set_interactive(struct power_module *module __unused,
+-                int on __unused)
++                int on)
+ {
++    if (tsp_enabled_path[0] == '\0')
++        find_tsp_enabled_path();
++
++    if (tsp_enabled_path[0] != '\0') {
++        sysfs_write(tsp_enabled_path, on ? "1" : "0");
++    }
+ }
+ 
+ static void set_power_profile(int profile)
+@@ -119,9 +154,8 @@ static void power_hint(struct power_module *module __unused, power_hint_t hint,
+ }
+ 
+ static void set_feature(struct power_module *module __unused,
+-                feature_t feature, int state)
++                feature_t feature __unused, int state __unused)
+ {
+-    set_device_specific_feature(module, feature, state);
+ }
+ 
+ static int get_feature(struct power_module *module __unused, feature_t feature)
+diff --git a/rootdir/init.mt6735.rc b/rootdir/init.mt6735.rc
+index b30fe71..5aa6239 100644
+--- a/rootdir/init.mt6735.rc
++++ b/rootdir/init.mt6735.rc
+@@ -956,14 +956,12 @@ service guiext-server /system/bin/guiext-server
+     user system
+     group system graphics
+ 
+-# LPM
+-on property:ro.bootmode=charger
+-    mount ext4 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/system /system support_scfs wait ro
++# Offline charging (native healthd charger mode — replaces broken Marshmallow lpm/support_scfs)
++on charger
+     wait /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/EFS
+     mount ext4 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/EFS /efs nosuid nodev noatime noauto_da_alloc,discard,journal_async_commit
+ 
+-    class_start sec-charger
+-
+-service lpm /system/bin/lpm
+-    class sec-charger
++service charger /charger
++    class charger
+     critical
++    seclabel u:r:healthd:s0
+diff --git a/rootdir/init.samsung.rc b/rootdir/init.samsung.rc
+index fda7777..13867ba 100644
+--- a/rootdir/init.samsung.rc
++++ b/rootdir/init.samsung.rc
+@@ -280,6 +280,7 @@ on boot
+     chown system radio /sys/class/sec/tsp/cmd
+     chmod 0660 /sys/class/sec/tsp/input/enabled
+     chown system system /sys/class/sec/tsp/input/enabled
++    restorecon /sys/class/sec/tsp/input/enabled
+ 
+     chmod 0660 /sys/class/sec_touchkey/input/enabled
+     chown system system /sys/class/sec/sec_touchkey/input/enabled
+diff --git a/sepolicy/mt6737m/file_contexts b/sepolicy/mt6737m/file_contexts
+index d5256a1..4bdf1db 100644
+--- a/sepolicy/mt6737m/file_contexts
++++ b/sepolicy/mt6737m/file_contexts
+@@ -741,7 +741,10 @@
+ /data/mgzc u:object_r:radio_data_file:s0
+ /data/dakl u:object_r:radio_data_file:s0
+ /data/cmdline u:object_r:radio_data_file:s0
++/dev/block/mmcblk0p2 u:object_r:nvram_device:s0
+ /dev/block/mmcblk0p10 u:object_r:mmcblk0_block_device:s0
+ /dev/block/mmcblk0p11 u:object_r:nvdata_device:s0
++/dev/block/mmcblk0p21 u:object_r:frp_block_device:s0
+ /dev/block/mmcblk0p27 u:object_r:cache_block_device:s0
+ /dev/block/mmcblk0p29 u:object_r:userdata_block_device:s0
++/dev/mtkgps u:object_r:gps_device:s0
+diff --git a/sepolicy/mt6737m/grandpplte_compat.te b/sepolicy/mt6737m/grandpplte_compat.te
+index 9d136fb..5a1f408 100644
+--- a/sepolicy/mt6737m/grandpplte_compat.te
++++ b/sepolicy/mt6737m/grandpplte_compat.te
+@@ -18,3 +18,24 @@ allow wifi2agps proc_net:file { open read getattr };
+ # fsck: EFS and nvdata partitions (cache/userdata via base fsck.te)
+ allow fsck mmcblk0_block_device:blk_file rw_file_perms;
+ allow fsck nvdata_device:blk_file rw_file_perms;
++
++# audioserver -> rild (\0Multiclient) for Samsung in-call voice audio routing
++allow audioserver rild:unix_stream_socket connectto;
++
++# PersistentDataBlockService (FRP / Lockscreen / OEM unlock on mmcblk0p21)
++allow system_server frp_block_device:blk_file rw_file_perms;
++
++# NVRAM calibration access (mmcblk0p2) for nvram_daemon and mediaserver
++allow nvram_daemon nvram_device:blk_file rw_file_perms;
++allow mediaserver nvram_device:blk_file rw_file_perms;
++
++# macloader Wi-Fi MAC & GPS device & init sysfs_sec getattr
++allow macloader wifi_efs_file:dir rw_dir_perms;
++allow macloader self:udp_socket create_socket_perms;
++allow macloader self:capability net_raw;
++allow macloader wmtWifi_device:chr_file rw_file_perms;
++allow kernel wifi_efs_file:dir search;
++allow kernel wifi_efs_file:file r_file_perms;
++allow kernel wifi_data_file:file rw_file_perms;
++allow system_server gps_device:chr_file r_file_perms;
++allow init sysfs_sec:file getattr;
+diff --git a/sepolicy/samsung/file_contexts b/sepolicy/samsung/file_contexts
+index 654854e..d617e73 100644
+--- a/sepolicy/samsung/file_contexts
++++ b/sepolicy/samsung/file_contexts
+@@ -25,6 +25,7 @@
+ # SEC
+ /sys/devices/virtual/sec/sec_key/hall_irq_ctrl          u:object_r:sysfs_sec:s0
+ /sys/devices/virtual/sec/tsp(/.*)?                      u:object_r:sysfs_sec:s0
++/sys/devices/soc/1100f000\.i2c/i2c-3/3-0020/input/input[0-9]+/enabled  u:object_r:sysfs_sec:s0
+ 
+ # Sensors
+ /dev/batch_io                                           u:object_r:sensors_device:s0
+diff --git a/sepolicy/samsung/genfs_contexts b/sepolicy/samsung/genfs_contexts
+index 49a35af..5b18f26 100644
+--- a/sepolicy/samsung/genfs_contexts
++++ b/sepolicy/samsung/genfs_contexts
+@@ -1 +1,2 @@
+ genfscon proc /bluetooth/sleep u:object_r:proc_bluetooth_writable:s0
++genfscon sdfat / u:object_r:vfat:s0

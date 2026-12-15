@@ -1,0 +1,36 @@
+diff --git a/device/src/controller.cc b/device/src/controller.cc
+index ce19f5c..aa0bfd1 100644
+--- a/device/src/controller.cc
++++ b/device/src/controller.cc
+@@ -279,7 +279,7 @@ static future_t* start_up(void) {
+   }
+ 
+   if (!HCI_READ_ENCR_KEY_SIZE_SUPPORTED(supported_commands)) {
+-    LOG(FATAL) << " Controller must support Read Encryption Key Size command";
++    LOG(WARNING) << " Controller does not report Read Encryption Key Size command";
+   }
+ 
+   readable = true;
+diff --git a/hci/src/hci_packet_parser.cc b/hci/src/hci_packet_parser.cc
+index b1efd44..966b173 100644
+--- a/hci/src/hci_packet_parser.cc
++++ b/hci/src/hci_packet_parser.cc
+@@ -114,7 +114,17 @@ static void parse_read_local_extended_features_response(
+   uint8_t* stream = read_command_complete_header(
+       response, HCI_READ_LOCAL_EXT_FEATURES,
+       2 + sizeof(bt_device_features_t) /* bytes after */);
+-  CHECK(stream != NULL);
++  if (stream == NULL) {
++    LOG_WARN(LOG_TAG, "%s: failed to read local extended features page %u",
++             __func__, *page_number_ptr);
++    if (*page_number_ptr > 0) {
++      *max_page_number_ptr = *page_number_ptr - 1;
++    } else {
++      *max_page_number_ptr = 0;
++    }
++    buffer_allocator->free(response);
++    return;
++  }
+ 
+   STREAM_TO_UINT8(*page_number_ptr, stream);
+   STREAM_TO_UINT8(*max_page_number_ptr, stream);
