@@ -113,18 +113,42 @@ index 62ebfbb..6ccb28d 100644
 +}
 \ No newline at end of file
 diff --git a/configs/audio/audio_policy_configuration.xml b/configs/audio/audio_policy_configuration.xml
-index 7a0c64a..b3d9d78 100644
+index 7a0c64a..3c0ad52 100644
 --- a/configs/audio/audio_policy_configuration.xml
 +++ b/configs/audio/audio_policy_configuration.xml
-@@ -55,7 +55,7 @@
+@@ -55,13 +55,7 @@
              </attachedDevices>
              <defaultOutputDevice>Speaker</defaultOutputDevice>
              <mixPorts>
 -                <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_FAST">
-+                <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_32_BIT"
+-                             samplingRates="44100,48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="44100,48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </mixPort>
+-                <mixPort name="deep_buffer" role="source" flags="AUDIO_OUTPUT_FLAG_DEEP_BUFFER">
++                <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY|AUDIO_OUTPUT_FLAG_DEEP_BUFFER">
                      <profile name="" format="AUDIO_FORMAT_PCM_32_BIT"
                               samplingRates="44100,48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
                      <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+@@ -174,13 +168,13 @@
+             <!-- route declaration, i.e. list all available sources for a given sink -->
+             <routes>
+                 <route type="mix" sink="Earpiece"
+-                       sources="primary output,deep_buffer"/>
++                       sources="primary output"/>
+                 <route type="mix" sink="Speaker"
+-                       sources="primary output,deep_buffer,FM Tuner In"/>
++                       sources="primary output,FM Tuner In"/>
+                 <route type="mix" sink="Wired Headset"
+-                       sources="primary output,deep_buffer,FM Tuner In"/>
++                       sources="primary output,FM Tuner In"/>
+                 <route type="mix" sink="Wired Headphones"
+-                       sources="primary output,deep_buffer,FM Tuner In"/>
++                       sources="primary output,FM Tuner In"/>
+                 <route type="mix" sink="AUX Digital Out"
+                        sources="primary output"/>
+                 <route type="mix" sink="BT SCO"
 diff --git a/configs/init/al-cust-logcat.rc b/configs/init/al-cust-logcat.rc
 deleted file mode 100644
 index 0e1b776..0000000
@@ -273,10 +297,24 @@ index 45b1f90..fa50def 100644
          <name>vendor.mediatek.hardware.gnss</name>
          <transport>hwbinder</transport>
 diff --git a/configs/media/media_codecs.xml b/configs/media/media_codecs.xml
-index 9663ca1..8b33284 100644
+index 9663ca1..23e5578 100644
 --- a/configs/media/media_codecs.xml
 +++ b/configs/media/media_codecs.xml
-@@ -117,7 +117,7 @@ Only the three quirks included above are recognized at this point:
+@@ -79,11 +79,12 @@ Only the three quirks included above are recognized at this point:
+ <MediaCodecs>
+     <Settings>
+         <Setting name="max-video-encoder-input-buffers" value="10" />
++        <Variant name="slow-cpu" enabled="true" />
+     </Settings>
+ <!--
+     <Include href="media_codecs_mediatek_audio.xml" />
+-    <Include href="media_codecs_mediatek_video.xml" />
+ -->
++    <Include href="media_codecs_mediatek_video.xml" />
+     <Decoders>
+         <!-- Video Software  -->
+         <MediaCodec name="OMX.SEC.h263.sw.dec" type="video/3gpp" >
+@@ -117,7 +118,7 @@ Only the three quirks included above are recognized at this point:
              <Feature name="adaptive-playback" />
          </MediaCodec>
      </Decoders>
@@ -1280,7 +1318,7 @@ index 769e544..bfaa349 100644
  LOCAL_C_INCLUDES += system/core/include/ frameworks/av/include/ hardware/libhardware/include/    
  
 diff --git a/libshims/gui/gui_shim.cpp b/libshims/gui/gui_shim.cpp
-index fba4bbe..de056f8 100644
+index fba4bbe..ac09167 100644
 --- a/libshims/gui/gui_shim.cpp
 +++ b/libshims/gui/gui_shim.cpp
 @@ -1,11 +1,13 @@
@@ -1297,7 +1335,7 @@ index fba4bbe..de056f8 100644
  
  extern "C" {
      void _ZN7android19GraphicBufferMapper9lockYCbCrEPK13native_handlejRKNS_4RectEP13android_ycbcr(buffer_handle_t, uint32_t, const android::Rect&, android_ycbcr*);
-@@ -14,11 +16,24 @@ extern "C" {
+@@ -14,11 +16,20 @@ extern "C" {
          _ZN7android19GraphicBufferMapper9lockYCbCrEPK13native_handlejRKNS_4RectEP13android_ycbcr(handle, static_cast<uint32_t>(usage), bounds, ycbcr);
      }
  
@@ -1315,17 +1353,27 @@ index fba4bbe..de056f8 100644
 -    //    _ZN7android19GraphicBufferMapper4lockEPK13native_handlejRKNS_4RectEPPv(handle, static_cast<uint32_t>(usage), bounds, vaddr);
 -    //}
 +    void _ZN7android5FenceD1Ev(android::Fence* self) {
-+        struct FenceLayout { int32_t mCount; int mFd; };
++        struct FenceLayout { int32_t mCount; android::base::unique_fd mFenceFd; };
 +        static_assert(sizeof(FenceLayout) == sizeof(android::Fence), "Fence layout mismatch");
-+        int fd = self->get();
-+        if (fd >= 0) {
-+            reinterpret_cast<FenceLayout*>(self)->mFd = -1;
-+            ::close(fd);
-+        }
++        reinterpret_cast<FenceLayout*>(self)->mFenceFd.reset();
 +    }
  
      void _ZN7android13GraphicBufferC1Ejjij(void *instance, uint32_t inWidth, uint32_t inHeight, android::PixelFormat inFormat, uint32_t inUsage) 
      {
+@@ -37,10 +48,10 @@ extern "C" {
+ 	    ALOGI("_ZN7android13GraphicBufferC1Ejjij: end ...\n");
+     }
+ 
+-    void _ZN7android5Fence4waitEi(int);
++    android::status_t _ZN7android5Fence4waitEi(android::Fence* self, int timeout);
+ 
+-    void _ZN7android5Fence4waitEj(unsigned int timeout) {
+-        _ZN7android5Fence4waitEi(static_cast<int>(timeout));
++    android::status_t _ZN7android5Fence4waitEj(android::Fence* self, unsigned int timeout) {
++        return _ZN7android5Fence4waitEi(self, static_cast<int>(timeout));
+     }
+ }
+ 
 diff --git a/libshims/hwc/Android.mk b/libshims/hwc/Android.mk
 new file mode 100644
 index 0000000..73f4579
@@ -2413,10 +2461,10 @@ index dc66feb..3e6cb45 100644
 +/devices/mtk-msdc.0/11240000.msdc1/mmc_host/mmc*               auto        auto   defaults                                                           voldmanaged=sdcard1:auto,encryptable=userdata
 +/devices/platform/mt_usb/musb-hdrc.0.auto/usb*                 auto        auto   defaults                                                           voldmanaged=usb:auto
 diff --git a/rootdir/init.mt6735.rc b/rootdir/init.mt6735.rc
-index 6a7fac7..71599db 100644
+index 6a7fac7..637c7f9 100644
 --- a/rootdir/init.mt6735.rc
 +++ b/rootdir/init.mt6735.rc
-@@ -83,13 +83,28 @@ on fs
+@@ -83,13 +83,29 @@ on fs
      mount_all /vendor/etc/fstab.mt6735 --early
  
  on late-fs
@@ -2432,8 +2480,9 @@ index 6a7fac7..71599db 100644
 +    chmod 0660 /dev/sw_sync
 +    chown system graphics /dev/sw_sync
 +    chmod 0444 /dev/m4u
-+    chmod 0640 /dev/mtk_cmdq
++    chmod 0666 /dev/mtk_cmdq
 +    chown system system /dev/mtk_cmdq
++    chmod 0666 /dev/Vcodec
 +
      # Start services for bootanim
      start servicemanager
@@ -2448,7 +2497,7 @@ index 6a7fac7..71599db 100644
  
      # Wait for hwservicemanager ready since fsck might be triggered in mount_all --late
      # In such case, init won't responce the property_set from hwservicemanager and then
-@@ -100,6 +115,14 @@ on late-fs
+@@ -100,6 +116,14 @@ on late-fs
      mount_all /vendor/etc/fstab.mt6735 --late
      exec /system/bin/tune2fs -O has_journal -u 10010 -r 4096 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/userdata
  
@@ -2463,7 +2512,36 @@ index 6a7fac7..71599db 100644
  on post-fs
      # Support legacy paths
      symlink /sdcard /storage/sdcard0
-@@ -835,7 +858,7 @@ on property:sys.boot_completed=1
+@@ -233,7 +257,7 @@ on post-fs-data
+     setrlimit 8 -1 -1
+ 
+     # CMDQ
+-    chmod 0640 /dev/mtk_cmdq
++    chmod 0666 /dev/mtk_cmdq
+     chown system system /dev/mtk_cmdq
+ 
+     #OFFLOAD SERVICE
+@@ -343,8 +367,9 @@ on post-fs-data
+     #VideoCodec
+     #insmod /system/lib/modules/vcodec_kernel_driver.ko
+     #mknod /dev/Vcodec c 160 0
+-    chmod 0660 /dev/Vcodec
++    chmod 0666 /dev/Vcodec
+     chown media system /dev/Vcodec
++    chmod 0666 /sys/bus/platform/drivers/mem_bw_ctrl/concurrency_scenario
+ 
+     #MJC
+     #insmod /system/lib/modules/mjc_kernel_driver.ko
+@@ -551,7 +576,7 @@ on post-fs-data
+     chown system media /dev/mt-mdp
+ 
+     # SMI
+-    chmod 0660 /dev/MTK_SMI
++    chmod 0666 /dev/MTK_SMI
+     chown media media /dev/MTK_SMI
+ 
+ 
+@@ -835,7 +860,7 @@ on property:sys.boot_completed=1
      write /sys/devices/system/cpu/cpu1/online 0
      write /sys/devices/system/cpu/cpu2/online 0
      write /sys/devices/system/cpu/cpu3/online 0
@@ -2472,7 +2550,7 @@ index 6a7fac7..71599db 100644
      write /proc/hps/enabled 1
      write /proc/bootprof 0
      write /proc/hps/input_boost_enabled 0
-@@ -1001,18 +1024,62 @@ service vendor.guiext-server /vendor/bin/guiext-server
+@@ -1001,18 +1026,65 @@ service vendor.guiext-server /vendor/bin/guiext-server
      user system
      group system graphics
  
@@ -2497,6 +2575,9 @@ index 6a7fac7..71599db 100644
  
 -service vendor.lpm /vendor/bin/lpm
 -    class sec-charger
++    # MediaTek BWC EMI bandwidth controller: allow mediacodec (UID 1046) to boost LPDDR3/EMI during video playback/recording
++    chmod 0666 /sys/bus/platform/drivers/mem_bw_ctrl/concurrency_scenario
++
 +    # Interactive governor responsive tuning (preserves 299-1300 MHz DVFS & idle power saving)
 +    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 1300000
 +    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 75
@@ -2570,10 +2651,10 @@ index 9d84844..ff0348e 100644
      write /sys/class/android_usb/android0/enable 0
      write /sys/class/android_usb/android0/idVendor 04e8
 diff --git a/rootdir/ueventd.mt6735.rc b/rootdir/ueventd.mt6735.rc
-index ad17e58..589b125 100644
+index ad17e58..ab8ae27 100644
 --- a/rootdir/ueventd.mt6735.rc
 +++ b/rootdir/ueventd.mt6735.rc
-@@ -116,6 +116,13 @@
+@@ -116,6 +116,15 @@
  
  # Mali node
  /dev/mali                 0666   system     graphics
@@ -2583,7 +2664,9 @@ index ad17e58..589b125 100644
 +/dev/mtkfb_vsync          0660   system     graphics
 +/dev/sw_sync              0660   system     graphics
 +/dev/m4u                  0444   system     media
-+/dev/mtk_cmdq             0640   system     system
++/dev/mtk_cmdq             0666   system     system
++/dev/Vcodec               0666   media      system
++/dev/MTK_SMI              0666   media      media
  
  # Change ION driver permission
  /dev/ion                  0666   system     graphics
@@ -2682,10 +2765,10 @@ index acbb2e1..76c740a 100644
 +genfscon sysfs /devices/mtk-msdc.0/11230000.msdc0/mmc_host/mmc0/mmc0:0001/block/mmcblk0/stat u:object_r:sysfs_disk_stat:s0
 diff --git a/sepolicy/grandpplte_enforcing.te b/sepolicy/grandpplte_enforcing.te
 new file mode 100644
-index 0000000..9391209
+index 0000000..763e399
 --- /dev/null
 +++ b/sepolicy/grandpplte_enforcing.te
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,189 @@
 +#============= SELinux Enforcing compatibility rules for SM-G532M (grandppltedx) ==============
 +
 +# MTK Mali GED (/proc/ged) and CMDQ (/proc/mtk_cmdq) ioctls
@@ -2841,7 +2924,8 @@ index 0000000..9391209
 +get_prop(gmscore_app, adbd_prop)
 +get_prop(gmscore_app, system_adbd_prop)
 +allow system_server proc:file getattr;
-+allow system_server proc_ged:file r_file_perms;
++allow system_server proc_ged:file rw_file_perms;
++allowxperm system_server proc_ged:file ioctl { 0x6700-0x67ff };
 +allow fsck media_rw_data_file:dir getattr;
 +allow vendor_init packages_list_file:file r_file_perms;
 +allow vendor_init radio_data_file:dir remove_name;
@@ -2860,12 +2944,25 @@ index 0000000..9391209
 +allow fsck fuse_device:chr_file getattr;
 +allow hal_bluetooth_default block_device:dir search;
 +allow system_server proc:file r_file_perms;
-+allow vendor_init system_data_file:lnk_file create;
++allow vendor_init system_data_file:lnk_file { create getattr unlink };
++
++# Hardware MTK VDEC (OMX.MTK.VIDEO.DECODER.*) in Enforcing mode
++allowxperm { mediacodec mediaserver } proc:file ioctl { 0x0000-0xffff };
++allow { mediacodec mediaserver } device:chr_file rw_file_perms;
++allow mediacodec proc_ged:file rw_file_perms;
++allowxperm mediacodec proc_ged:file ioctl { 0x6700-0x67ff };
++allow mediacodec proc:file r_file_perms;
++allow mediacodec sysfs:file rw_file_perms;
++allow mediacodec servicemanager:binder call;
++allow mediacodec Vcodec_device:chr_file getattr;
++allow mediacodec MTK_SMI_device:chr_file { rw_file_perms ioctl };
++allow mediacodec guiext-server_service:service_manager find;
++allow mediacodec guiext-server:binder { call transfer };
 diff --git a/vendor_prop.mk b/vendor_prop.mk
-index 651d26f..dc04c3b 100644
+index 651d26f..88e0ce3 100644
 --- a/vendor_prop.mk
 +++ b/vendor_prop.mk
-@@ -18,8 +18,8 @@ PRODUCT_PROPERTY_OVERRIDES += \
+@@ -18,20 +18,20 @@ PRODUCT_PROPERTY_OVERRIDES += \
      persist.sys.dun.override=0 \
      persist.service.acm.enable=0 \
      persist.sys.usb.config=mtp,adb \
@@ -2876,7 +2973,41 @@ index 651d26f..dc04c3b 100644
  
  # Dalvik / hwui
  PRODUCT_PROPERTY_OVERRIDES += \
-@@ -58,11 +58,11 @@ PRODUCT_PROPERTY_OVERRIDES += \
+-    ro.hwui.texture_cache_size=24 \
+-    ro.hwui.layer_cache_size=16 \
+-    ro.hwui.path_cache_size=4 \
++    ro.hwui.texture_cache_size=36 \
++    ro.hwui.layer_cache_size=24 \
++    ro.hwui.path_cache_size=8 \
+     ro.hwui.texture_cache_flushrate=0.4 \
+     ro.hwui.shape_cache_size=1 \
+     ro.hwui.gradient_cache_size=0.5 \
+     ro.hwui.drop_shadow_cache_size=2 \
+-    ro.hwui.r_buffer_cache_size=2 \
+-    ro.hwui.text_small_cache_width=512 \
++    ro.hwui.r_buffer_cache_size=4 \
++    ro.hwui.text_small_cache_width=1024 \
+     ro.hwui.text_small_cache_height=512 \
+     ro.hwui.text_large_cache_width=1024 \
+     ro.hwui.text_large_cache_height=1024 \
+@@ -45,10 +45,13 @@ PRODUCT_PROPERTY_OVERRIDES += \
+ 
+ # Display
+ PRODUCT_PROPERTY_OVERRIDES += \
+-    debug.hwui.render_dirty_regions=false \
+-    debug.hwui.use_buffer_age=false \
++    debug.hwui.render_dirty_regions=true \
++    debug.hwui.use_buffer_age=true \
+     ro.opengles.version=196609 \
+-    ro.surface_flinger.max_frame_buffer_acquired_buffers=3
++    ro.surface_flinger.max_frame_buffer_acquired_buffers=3 \
++    ro.surface_flinger.vsync_event_phase_offset_ns=2000000 \
++    ro.surface_flinger.vsync_sf_event_phase_offset_ns=6000000 \
++    debug.sf.latch_unsignaled=1
+ 
+ # Connectivity
+ PRODUCT_PROPERTY_OVERRIDES += \
+@@ -58,11 +61,11 @@ PRODUCT_PROPERTY_OVERRIDES += \
      mediatek.wlan.ctia=0 \
      wifi.tethering.interface=ap0 \
      wifi.direct.interface=p2p0 \
@@ -2890,7 +3021,7 @@ index 651d26f..dc04c3b 100644
  
  # FRP
  PRODUCT_PROPERTY_OVERRIDES += \
-@@ -74,7 +74,16 @@ PRODUCT_PROPERTY_OVERRIDES += \
+@@ -74,7 +77,18 @@ PRODUCT_PROPERTY_OVERRIDES += \
      vendor.rild.libpath2=/vendor/lib/libsec-ril-dsds.so \
      rild.libargs=-d /dev/ttyC0 \
      ro.ril.telephony.mqanelements=6 \
@@ -2907,4 +3038,6 @@ index 651d26f..dc04c3b 100644
 +    ro.lmk.kill_timeout_ms=100 \
 +    ro.lmk.use_minfree_levels=true \
 +    logd.logpersistd.enable=false \
-+    persist.logd.size=65536
++    persist.logd.size=65536 \
++    mtk.omx.vdec.log=0 \
++    mtk.omx.vdec.perf.log=0

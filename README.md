@@ -14,7 +14,7 @@ Repositorio completo y reproducible con nuestros dos puertos compilados y verifi
 | Versión | Estado | Archivo Release (SHA-256) | Highlights |
 | :--- | :---: | :--- | :--- |
 | **LineageOS 14.1 (Android 7.1.2)** | Completada y verificada | [`lineage-14.1-20261211-SM-G532M-FINAL.zip.sha256`](lineage-14.1/releases/lineage-14.1-20261211-SM-G532M-FINAL.zip.sha256) (`967a3c6f...`) | Carga LPM tras 0%, PowerHAL `bt541_ts` (95.9% Deep Sleep), audio 3.5 mm sin estática, video H.264 8 Mbps, Wi-Fi sin `NVRAM WARNING`, MicroSD/OTG Enforcing |
-| **LineageOS 18.1 (Android 11 Go)** | Completada y verificada | [`lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip.sha256`](lineage-18.1/releases/lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip.sha256) (`bc7cd0fd...`) | Android 11 Go + 768 MiB ZRAM LZ4, **SELinux Enforcing**, **PowerHAL Touch/Launch Boost + tuning E/S/HPS/ART**, cámara trasera + frontal + video 720p AAC, `APP_SWITCH` multitarea, MicroSD Adoptable (`dm-crypt`), DVFS 299–1300 MHz |
+| **LineageOS 18.1 (Android 11 Go)** | Completada y verificada | [`lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip.sha256`](lineage-18.1/releases/lineage-18.1-20261215-UNOFFICIAL-grandppltedx.zip.sha256) (`d0a8540c...`) | Android 11 Go + 768 MiB ZRAM LZ4, **SELinux Enforcing**, **PowerHAL Touch/Launch Boost + tuning E/S/HPS/ART**, **audio media (`deep_buffer` -> `primary output`)**, **decodificación/codificación de video por hardware MTK (`MtkOmxVdecEx`/`MtkOmxVenc` + `libshim_gui` Fence fix)**, **BWC EMI DDR unlock + HWUI dirty regions + VSync phase tuning (`2.17%` jank / `0` missed frames)**, cámara trasera + frontal + video 720p AAC, `APP_SWITCH` multitarea, MicroSD Adoptable (`dm-crypt`), DVFS 299–1300 MHz |
 
 ---
 
